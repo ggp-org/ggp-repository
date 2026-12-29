@@ -3,6 +3,7 @@ import {
   DataTable,
   InfoTooltip,
   MetricCard,
+  PlayerStatusDot,
   StatusBadge,
   aggregatePlayerLeaderboard,
   aggregateRoleStats,
@@ -10,7 +11,9 @@ import {
   extractMatchKeyFromUrl,
   fetchGameStatistics,
   fetchRecentGameMatches,
+  isRealPlayerName,
   selectFeaturedMatches,
+  usePlayerActivityMap,
   type CondensedGameMatch,
   type DataTableColumn,
   type GamePlayerStatRow,
@@ -70,6 +73,7 @@ export function GameDetailView({
   onBack,
   onSelectGame
 }: GameDetailViewProps) {
+  const playerActivity = usePlayerActivityMap();
   const [stats, setStats] = useState<GameStatisticsJson | null>(null);
   const [recentMatches, setRecentMatches] = useState<CondensedGameMatch[]>([]);
   const [overallRatings, setOverallRatings] = useState<OverallRatingsMap | null>(null);
@@ -226,13 +230,20 @@ export function GameDetailView({
         header: 'Player',
         isRowHeader: true,
         sortValue: (r) => r.playerName,
-        render: (r) => (
-          <a
-            href={`${WWW_ORIGIN}/view/all/players/${encodeURIComponent(r.playerName)}/`}
-          >
-            {r.playerName}
-          </a>
-        )
+        render: (r) => {
+          const entry = isRealPlayerName(r.playerName) ? playerActivity.getEntry(r.playerName) : null;
+          return (
+            <a
+              className="ggp-player-inline"
+              href={`${WWW_ORIGIN}/view/all/players/${encodeURIComponent(r.playerName)}/`}
+            >
+              {entry ? (
+                <PlayerStatusDot status={entry.status} lastActiveAt={entry.lastActiveAt} size="sm" />
+              ) : null}
+              <span>{r.playerName}</span>
+            </a>
+          );
+        }
       },
       {
         key: 'avgScore',
@@ -285,7 +296,7 @@ export function GameDetailView({
       }
     });
     return cols;
-  }, [roleStats]);
+  }, [roleStats, playerActivity]);
 
   const visibleRecentMatches = useMemo(() => recentMatches.slice(0, 15), [recentMatches]);
 
@@ -606,9 +617,13 @@ export function GameDetailView({
                     {players.map((p, idx) => {
                       const label = p?.trim() || 'Anonymous';
                       const g = m.isCompleted && typeof goals[idx] === 'number' ? ` (${goals[idx]})` : '';
+                      const entry = isRealPlayerName(label) ? playerActivity.getEntry(label) : null;
                       return (
                         <span key={`${idx}-${label}`}>
                           {idx > 0 ? ' vs ' : ''}
+                          {entry ? (
+                            <PlayerStatusDot status={entry.status} lastActiveAt={entry.lastActiveAt} size="sm" />
+                          ) : null}
                           {label}
                           {g}
                         </span>

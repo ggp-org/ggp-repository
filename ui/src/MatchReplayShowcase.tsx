@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  PlayerStatusDot,
   SandboxedBoardFrame,
   cachedFetchJson,
   extractInitStateFromRulesheet,
   extractMatchKeyFromUrl,
   gdlStateToXml,
+  isRealPlayerName,
   pickInterestingStep,
   renderGameState,
+  usePlayerActivityMap,
   type CondensedGameMatch
 } from '@ggp/ui';
 import type { FullMatchJson, GameRow } from './types';
@@ -69,6 +72,7 @@ export function MatchReplayShowcase({
   onSelectMatchKey,
   loadingMatches
 }: MatchReplayShowcaseProps) {
+  const playerActivity = usePlayerActivityMap();
   const [match, setMatch] = useState<FullMatchJson | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [loadingTranscript, setLoadingTranscript] = useState(false);
@@ -330,10 +334,15 @@ export function MatchReplayShowcase({
             {playerNames.map((player, idx) => {
               const role = roleNames[idx] ?? `Role ${idx + 1}`;
               const goal = goals[idx];
+              const cleanName = formatPlayerName(player);
+              const entry = isRealPlayerName(cleanName) ? playerActivity.getEntry(cleanName) : null;
               return (
                 <span key={`${role}-${idx}`} className="game-replay-seat">
                   <span className="game-replay-role">{role}:</span>{' '}
-                  <strong>{formatPlayerName(player)}</strong>
+                  {entry ? (
+                    <PlayerStatusDot status={entry.status} lastActiveAt={entry.lastActiveAt} size="sm" />
+                  ) : null}
+                  <strong>{cleanName}</strong>
                   {showScores && typeof goal === 'number' ? (
                     <span className="game-replay-goal">{goal}</span>
                   ) : null}
