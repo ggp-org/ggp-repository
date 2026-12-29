@@ -1,0 +1,147 @@
+package org.ggp.repository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.javalin.Javalin;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class RepositoryServerTest {
+    private static RepositoryServer server;
+    private static String baseUrl;
+    private static HttpClient client;
+
+    @BeforeAll
+    static void startServer() {
+        RepositoryConfig cfg = new RepositoryConfig(
+            0,
+            Path.of("war/root").toAbsolutePath().normalize(),
+            Path.of("ui/dist").toAbsolutePath().normalize(),
+            "https://games.ggp.org/base",
+            false
+        );
+        server = new RepositoryServer(cfg, null);
+        Javalin app = server.start(0);
+        baseUrl = "http://127.0.0.1:" + app.port();
+        client = HttpClient.newHttpClient();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop();
+        }
+    }
+
+    @Test
+    void exposesHealthAndValidCorsHeaders() throws Exception {
+        HttpResponse<String> health = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/health")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, health.statusCode());
+        assertTrue(health.body().contains("ok"));
+
+        HttpResponse<String> game = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/base/games/ticTacToe/")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, game.statusCode());
+        String contentType = game.headers().firstValue("Content-Type").orElse("").toLowerCase().replace(" ", "");
+        assertEquals("application/json;charset=utf-8", contentType);
+        assertEquals("86400", game.headers().firstValue("Access-Control-Max-Age").orElse(""));
+        assertNull(game.headers().firstValue("Access-Control-Allow-Age").orElse(null));
+        assertTrue(game.body().contains("xplayer"));
+    }
+
+    @Test
+    void removesUnauthenticatedCacheFlushEndpoint() throws Exception {
+        HttpResponse<String> flush = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/cache/flush")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(404, flush.statusCode());
+    }
+
+    @Test
+    void returnsEmptyArrayForUnconfiguredDatastoreRepos() throws Exception {
+        HttpResponse<String> dresden = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/dresden/games/")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, dresden.statusCode());
+        assertEquals("[]", dresden.body());
+    }
+
+    @Test
+    void uiCspAllowsMatchesOrigin() throws Exception {
+        HttpResponse<String> index = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        String csp = index.headers().firstValue("Content-Security-Policy").orElse("");
+        assertTrue(csp.contains("https://matches.ggp.org"), "Expected matches.ggp.org in UI CSP: " + csp);
+        assertTrue(
+            csp.contains("script-src 'self' https://apis.google.com"),
+            "Expected apis.google.com in script-src: " + csp
+        );
+        assertTrue(
+            csp.contains("https://ggp-apollo-hrd.firebaseapp.com"),
+            "Expected Firebase Auth domain in connect-src: " + csp
+        );
+    }
+
+    @Test
+    void similarGamesEndpointReturnsMatchesAnd404ForUnknown() throws Exception {
+        HttpResponse<String> ok = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/api/similar/base/ticTacToeLarge?limit=6")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, ok.statusCode());
+        assertEquals("*", ok.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
+        assertTrue(ok.body().contains("\"similar\""));
+        assertTrue(ok.body().contains("\"reasons\""));
+
+        HttpResponse<String> missing = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/api/similar/base/nonexistentGameXYZ")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(404, missing.statusCode());
+    }
+
+    @Test
+    void catalogAndGameBundleEndpointsWork() throws Exception {
+        HttpResponse<String> catalog = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/api/catalog")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, catalog.statusCode());
+        assertEquals("*", catalog.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
+        assertTrue(catalog.body().contains("\"games\""));
+        assertTrue(catalog.body().contains("\"withUi\""));
+
+        HttpResponse<String> bundle = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/api/game/base/ticTacToeLarge")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, bundle.statusCode());
+        assertTrue(bundle.body().contains("\"meta\""));
+        assertTrue(bundle.body().contains("\"rulesheetText\""));
+        assertTrue(bundle.body().contains("\"stylesheetText\""));
+        assertTrue(bundle.body().contains("\"similar\""));
+
+        HttpResponse<String> missingBundle = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/api/game/base/nonexistentGameXYZ")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(404, missingBundle.statusCode());
+    }
+}
