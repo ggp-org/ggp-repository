@@ -11,6 +11,7 @@ import {
   extractMatchKeyFromUrl,
   fetchGameStatistics,
   fetchRecentGameMatches,
+  getMatchLifecycleStatus,
   isRealPlayerName,
   selectFeaturedMatches,
   usePlayerActivityMap,
@@ -18,7 +19,8 @@ import {
   type DataTableColumn,
   type GamePlayerStatRow,
   type GameStatisticsJson,
-  type OverallRatingsMap
+  type OverallRatingsMap,
+  type StatusTone
 } from '@ggp/ui';
 import { MatchReplayShowcase } from './MatchReplayShowcase';
 import type { GameRow, RepoId, SimilarGameItem } from './types';
@@ -58,9 +60,11 @@ function formatSigned(value: number | null): string {
   return `${prefix}${value.toFixed(2)}`;
 }
 
-function matchStatusInfo(m: CondensedGameMatch): { label: string; tone: 'success' | 'warning' | 'danger' | 'info' } {
-  if (m.isAborted) return { label: 'aborted', tone: 'danger' };
-  if (m.isCompleted) return { label: 'completed', tone: 'success' };
+function matchStatusInfo(m: CondensedGameMatch): { label: string; tone: StatusTone } {
+  const status = getMatchLifecycleStatus(m);
+  if (status === 'aborted') return { label: 'aborted', tone: 'danger' };
+  if (status === 'completed') return { label: 'completed', tone: 'success' };
+  if (status === 'abandoned') return { label: 'abandoned', tone: 'neutral' };
   return { label: 'in progress', tone: 'info' };
 }
 
