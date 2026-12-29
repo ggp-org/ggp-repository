@@ -579,8 +579,21 @@ export function App() {
     </>
   );
 
+  const bugReportFields = useCallback(() => {
+    const game = selected
+      ? `${selected.repo} / ${selected.key}`
+      : repoFilter !== 'all'
+        ? repoFilter
+        : undefined;
+    return { game };
+  }, [selected, repoFilter]);
+
   return (
-    <AppShell activeSection="games">
+    <AppShell
+      activeSection="games"
+      bugReportRepo="ggp-org/ggp-repository"
+      bugReportFields={bugReportFields}
+    >
       {gameError ? (
         <AlertBanner tone="danger">
           {gameError}{' '}

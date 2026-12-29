@@ -144,4 +144,19 @@ class RepositoryServerTest {
         );
         assertEquals(404, missingBundle.statusCode());
     }
+
+    @Test
+    void htmlNotFoundIncludesBugReportLink() throws Exception {
+        HttpResponse<String> resp = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/does-not-exist-page?foo=bar"))
+                .header("Accept", "text/html")
+                .GET()
+                .build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(404, resp.statusCode());
+        assertTrue(resp.body().contains("File a bug"));
+        assertTrue(resp.body().contains("https://github.com/ggp-org/ggp-repository/issues/new?template=bug_report.yml&amp;page_url="));
+        assertTrue(resp.body().contains("does-not-exist-page"));
+    }
 }

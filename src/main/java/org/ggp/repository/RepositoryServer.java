@@ -5,6 +5,8 @@ import com.google.cloud.datastore.Datastore;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -144,6 +146,9 @@ public final class RepositoryServer {
             if (!isDataPath && accept.contains("text/html")) {
                 applyHeaders(ctx, SecurityHeaders.htmlDefaults(UI_CSP));
                 ctx.contentType("text/html; charset=utf-8");
+                String encodedPageUrl = URLEncoder.encode(ctx.fullUrl(), StandardCharsets.UTF_8);
+                String bugReportHref = "https://github.com/ggp-org/ggp-repository/issues/new?template=bug_report.yml&amp;page_url="
+                    + encodedPageUrl.replace("&", "&amp;").replace("\"", "&quot;");
                 ctx.result("""
                     <!doctype html>
                     <html lang="en" data-theme="dark">
@@ -172,11 +177,12 @@ public final class RepositoryServer {
                           <a href="https://www.ggp.org/">Home</a>
                           <a href="https://www.ggp.org/view/tiltyard/matches/">Matches</a>
                           <a href="https://tiltyard.ggp.org/">Tiltyard</a>
+                          <a href="%s" target="_blank" rel="noopener noreferrer">File a bug</a>
                         </nav>
                       </main>
                     </body>
                     </html>
-                    """);
+                    """.formatted(bugReportHref));
             }
         });
 
