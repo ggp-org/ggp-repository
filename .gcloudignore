@@ -1,0 +1,6 @@
+.git/
+.gradle/
+build/
+ui/
+war/WEB-INF/
+war/root/disabled_games/

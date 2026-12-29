@@ -1,0 +1,20 @@
+steps:
+  - name: "gradle:8.8-jdk21"
+    id: "test-and-package"
+    entrypoint: "bash"
+    args:
+      - "-euo"
+      - "pipefail"
+      - "-c"
+      - |
+        TOKEN="$$(curl -sf -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+        ARTIFACT_REGISTRY_TOKEN="$$TOKEN" gradle -p /workspace test shadowJar --no-daemon
+
+artifacts:
+  objects:
+    location: "gs://ggp-database_cloudbuild/artifacts"
+    paths:
+      - "build/libs/ggp-repository-2.0.0.jar"
+
+options:
+  logging: CLOUD_LOGGING_ONLY

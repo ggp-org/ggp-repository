@@ -1,0 +1,13 @@
+runtime: java21
+instance_class: F1
+entrypoint: java -Xmx240m -XX:+UseSerialGC -cp app.jar:libs/* org.ggp.repository.RepositoryServer
+automatic_scaling:
+  min_instances: 0
+  max_instances: 3
+handlers:
+  - url: /.*
+    script: auto
+    secure: optional
+env_variables:
+  GGP_REPO_BASE_URL: "https://games.ggp.org/base"
+  GGP_ENABLE_SCRAPERS: "false"
