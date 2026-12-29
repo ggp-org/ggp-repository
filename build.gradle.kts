@@ -5,6 +5,13 @@ buildscript {
         ?.takeIf { it.isNotBlank() }
 
     repositories {
+        val localArMirror = file("${System.getProperty("user.home")}/.cache/ggp/ar-m2-mirror")
+        if (localArMirror.isDirectory) {
+            maven {
+                name = "localArMirror"
+                url = localArMirror.toURI()
+            }
+        }
         if (arToken != null) {
             maven {
                 name = "arMavenCentralCache"
@@ -49,6 +56,13 @@ val arToken: String? = providers.gradleProperty("artifactRegistryToken")
 
 repositories {
     mavenLocal()
+    val localArMirror = file("${System.getProperty("user.home")}/.cache/ggp/ar-m2-mirror")
+    if (localArMirror.isDirectory) {
+        maven {
+            name = "localArMirror"
+            url = localArMirror.toURI()
+        }
+    }
     if (arToken != null) {
         maven {
             name = "arGgpMaven"
@@ -101,8 +115,19 @@ val shadowJar = tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.Sha
     mergeServiceFiles()
 }
 
+val packageWarRootZip = tasks.register<Zip>("packageWarRootZip") {
+    archiveFileName.set("war-root.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("war-root"))
+    entryCompression = ZipEntryCompression.STORED
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    from("war/root") {
+        exclude("disabled_games/**")
+    }
+}
+
 tasks.register<Sync>("stageRuntime") {
-    dependsOn(tasks.jar)
+    dependsOn(tasks.jar, packageWarRootZip)
     into(layout.buildDirectory.dir("runtime"))
     from(tasks.jar.flatMap { it.archiveFile }) {
         rename { "app.jar" }
@@ -110,6 +135,7 @@ tasks.register<Sync>("stageRuntime") {
     from(configurations.runtimeClasspath) {
         into("libs")
     }
+    from(packageWarRootZip)
 }
 
 tasks.named("build") {

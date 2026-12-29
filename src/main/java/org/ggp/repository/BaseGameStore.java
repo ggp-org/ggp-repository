@@ -137,7 +137,7 @@ public final class BaseGameStore {
         if (Files.isDirectory(target)) {
             List<String> names = new ArrayList<>();
             try (Stream<Path> stream = Files.list(target)) {
-                stream.map(p -> p.getFileName().toString()).forEach(names::add);
+                stream.map(p -> normalizeEntryName(p.getFileName().toString())).forEach(names::add);
             }
             Collections.sort(names);
             return Optional.of(new ResourceResponse(MAPPER.writeValueAsBytes(names), "application/json; charset=utf-8"));
@@ -344,8 +344,8 @@ public final class BaseGameStore {
         List<String> keys = new ArrayList<>();
         try (Stream<Path> stream = Files.list(gamesDir)) {
             stream.filter(Files::isDirectory)
-                .map(p -> p.getFileName().toString())
-                .filter(name -> !name.startsWith("."))
+                .map(p -> normalizeEntryName(p.getFileName().toString()))
+                .filter(name -> !name.isEmpty() && !name.startsWith("."))
                 .forEach(keys::add);
         }
         Collections.sort(keys);
@@ -359,7 +359,7 @@ public final class BaseGameStore {
                 if (!Files.isDirectory(child)) {
                     continue;
                 }
-                Matcher m = VERSION_DIR.matcher(child.getFileName().toString());
+                Matcher m = VERSION_DIR.matcher(normalizeEntryName(child.getFileName().toString()));
                 if (m.matches()) {
                     max = Math.max(max, Integer.parseInt(m.group(1)));
                 }
@@ -398,6 +398,14 @@ public final class BaseGameStore {
             return null;
         }
         return raw.startsWith("/") ? raw : "/" + raw;
+    }
+
+    private static String normalizeEntryName(String name) {
+        int end = name.length();
+        while (end > 0 && name.charAt(end - 1) == '/') {
+            end--;
+        }
+        return end == name.length() ? name : name.substring(0, end);
     }
 
     private static boolean isSafeSingleSegment(String value) {

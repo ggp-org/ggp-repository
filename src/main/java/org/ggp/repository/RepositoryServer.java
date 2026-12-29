@@ -49,6 +49,7 @@ public final class RepositoryServer {
     private static final String DEFAULT_STATS_URL = "https://database.ggp.org/statistics/all/overall";
 
     private final RepositoryConfig config;
+    private final RepositoryConfig.RepoRootHandle repoRootHandle;
     private final BaseGameStore baseStore;
     private final DatastoreGameStore dresdenStore;
     private final DatastoreGameStore stanfordStore;
@@ -59,7 +60,12 @@ public final class RepositoryServer {
 
     public RepositoryServer(RepositoryConfig config, Datastore datastore) {
         this.config = config;
-        this.baseStore = new BaseGameStore(config.repoRootDir(), config.repoBaseUrl());
+        try {
+            this.repoRootHandle = RepositoryConfig.openRepoRoot(config.repoRootDir());
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("Failed to open repository root " + config.repoRootDir(), e);
+        }
+        this.baseStore = new BaseGameStore(this.repoRootHandle.rootPath(), config.repoBaseUrl());
         this.dresdenStore = new DatastoreGameStore(datastore, "CachedDresdenGame");
         this.stanfordStore = new DatastoreGameStore(datastore, "CachedStanfordGame");
         this.similarityIndex = new GameSimilarityIndex(baseStore, dresdenStore, stanfordStore);
@@ -359,6 +365,11 @@ public final class RepositoryServer {
 
     public void stop() {
         app.stop();
+        try {
+            repoRootHandle.close();
+        } catch (IOException e) {
+            LOG.warn("Failed closing repository root handle: {}", e.getMessage());
+        }
     }
 
     public static void main(String[] args) {

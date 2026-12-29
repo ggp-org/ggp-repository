@@ -5,6 +5,10 @@ on:
     branches: [master]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,24 +17,39 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: ggp-repository
+          fetch-depth: 1
 
       - name: Checkout ggp-appengine
         uses: actions/checkout@v4
         with:
           repository: ggp-org/ggp-appengine
           path: ggp-appengine
+          fetch-depth: 1
 
       - name: Checkout ggp-base
         uses: actions/checkout@v4
         with:
           repository: ggp-org/ggp-base
           path: ggp-base
+          fetch-depth: 1
 
       - name: Checkout ggp-website
         uses: actions/checkout@v4
         with:
           repository: ggp-org/ggp-website
           path: ggp-website
+          fetch-depth: 1
+
+      - name: Resolve ggp-base commit SHA
+        id: base_sha
+        run: echo "sha=$(git -C ggp-base rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache headless ggp-base artifact
+        id: cache_ggp_base
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/ggp/ggp-base/1.0.0
+          key: ggp-base-1.0.0-${{ steps.base_sha.outputs.sha }}-${{ hashFiles('ggp-appengine/tools/ggp-base-publisher/**') }}
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -47,8 +66,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            ggp-website/packages/ggp-ui/package-lock.json
+            ggp-repository/ui/package-lock.json
 
       - name: Publish headless ggp-base locally
+        if: steps.cache_ggp_base.outputs.cache-hit != 'true'
         run: gradle -p ggp-appengine/tools/ggp-base-publisher -PggpBaseSrcDir="$PWD/ggp-base" publishToMavenLocal
 
       - name: Publish ggp-cloud-common locally
@@ -56,9 +80,9 @@ jobs:
 
       - name: Build @ggp/ui and ggp-repository UI
         run: |
-          npm --prefix ggp-website/packages/ggp-ui ci
+          npm --prefix ggp-website/packages/ggp-ui ci --prefer-offline --no-audit --no-fund
           npm --prefix ggp-website/packages/ggp-ui run build
-          npm --prefix ggp-repository/ui ci
+          npm --prefix ggp-repository/ui ci --prefer-offline --no-audit --no-fund
           npm --prefix ggp-repository/ui run build
 
       - name: Test ggp-repository
