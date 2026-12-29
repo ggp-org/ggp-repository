@@ -13,6 +13,7 @@ import {
   fetchRecentGameMatches,
   getMatchLifecycleStatus,
   isRealPlayerName,
+  isTiltyardMatch,
   selectFeaturedMatches,
   usePlayerActivityMap,
   type CondensedGameMatch,
@@ -235,7 +236,7 @@ export function GameDetailView({
         isRowHeader: true,
         sortValue: (r) => r.playerName,
         render: (r) => {
-          const entry = isRealPlayerName(r.playerName) ? playerActivity.getEntry(r.playerName) : null;
+          const entry = isRealPlayerName(r.playerName) ? playerActivity.getTiltyardEntry(r.playerName) : null;
           return (
             <a
               className="ggp-player-inline"
@@ -621,7 +622,9 @@ export function GameDetailView({
                     {players.map((p, idx) => {
                       const label = p?.trim() || 'Anonymous';
                       const g = m.isCompleted && typeof goals[idx] === 'number' ? ` (${goals[idx]})` : '';
-                      const entry = isRealPlayerName(label) ? playerActivity.getEntry(label) : null;
+                      const showDots = isTiltyardMatch(m);
+                      const entry =
+                        showDots && isRealPlayerName(label) ? playerActivity.getTiltyardEntry(label) : null;
                       return (
                         <span key={`${idx}-${label}`}>
                           {idx > 0 ? ' vs ' : ''}

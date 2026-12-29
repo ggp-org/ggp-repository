@@ -7,6 +7,7 @@ import {
   extractMatchKeyFromUrl,
   gdlStateToXml,
   isRealPlayerName,
+  isTiltyardMatch,
   pickInterestingStep,
   renderGameState,
   usePlayerActivityMap,
@@ -335,7 +336,11 @@ export function MatchReplayShowcase({
               const role = roleNames[idx] ?? `Role ${idx + 1}`;
               const goal = goals[idx];
               const cleanName = formatPlayerName(player);
-              const entry = isRealPlayerName(cleanName) ? playerActivity.getEntry(cleanName) : null;
+              const activeCandidate =
+                candidateMatches.find((m) => extractMatchKeyFromUrl(m.matchURL) === loadedKey) ?? null;
+              const showDots = isTiltyardMatch(activeCandidate ?? match);
+              const entry =
+                showDots && isRealPlayerName(cleanName) ? playerActivity.getTiltyardEntry(cleanName) : null;
               return (
                 <span key={`${role}-${idx}`} className="game-replay-seat">
                   <span className="game-replay-role">{role}:</span>{' '}
