@@ -144,17 +144,17 @@ public final class RepositoryServer {
                     <head>
                       <meta charset="utf-8" />
                       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                      <meta name="theme-color" content="#0b1120" />
+                      <meta name="theme-color" content="#0c0d10" />
                       <link rel="icon" type="image/png" href="/favicon.png" />
                       <title>Page Not Found — GGP.org</title>
                       <style>
-                        body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0b1120;color:#f1f5f9;font-family:ui-sans-serif,system-ui,sans-serif;padding:1.5rem;text-align:center}
-                        main{max-width:34rem;background:#111827;border:1px solid #334155;border-radius:12px;padding:2rem}
+                        body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0c0d10;color:#f4f4f6;font-family:ui-sans-serif,system-ui,sans-serif;padding:1.5rem;text-align:center}
+                        main{max-width:34rem;background:#141519;border:1px solid #2d3039;border-radius:12px;padding:2rem}
                         h1{margin:0 0 .5rem;font-size:1.75rem}
-                        p{color:#94a3b8;margin:0 0 1.25rem}
+                        p{color:#9ca0ab;margin:0 0 1.25rem}
                         nav{display:flex;flex-wrap:wrap;justify-content:center;gap:.65rem}
-                        a{color:#60a5fa;text-decoration:none;border:1px solid #334155;border-radius:6px;padding:.45rem .85rem;font-weight:600}
-                        a:hover{background:#1e293b}
+                        a{color:#60a5fa;text-decoration:none;border:1px solid #2d3039;border-radius:6px;padding:.45rem .85rem;font-weight:600}
+                        a:hover{background:#1d1f24}
                       </style>
                     </head>
                     <body>
