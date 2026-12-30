@@ -14,27 +14,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ggp-repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ggp-repository
           fetch-depth: 2
 
       - name: Checkout ggp-appengine
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ggp-org/ggp-appengine
           path: ggp-appengine
           fetch-depth: 1
 
       - name: Checkout ggp-base
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ggp-org/ggp-base
           path: ggp-base
           fetch-depth: 1
 
       - name: Checkout ggp-website
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ggp-org/ggp-website
           path: ggp-website
@@ -46,24 +46,24 @@ jobs:
 
       - name: Cache headless ggp-base artifact
         id: cache_ggp_base
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/ggp/ggp-base/1.0.0
           key: ggp-base-1.0.0-${{ steps.base_sha.outputs.sha }}-${{ hashFiles('ggp-appengine/tools/ggp-base-publisher/**') }}
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle 8.8
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.8'
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -93,3 +93,12 @@ jobs:
 
       - name: Immutable GDL & compatibility invariants
         run: bash ggp-appengine/tools/check-invariants.sh --repo ggp-repository
+
+      - name: UI copy audit
+        run: |
+          if rg -n -i --glob '!*.test.*' --glob '!**/identitySdk.ts' \
+            'google cloud|appengine|app engine|cloud run|cloud datastore|firebase|secret-manager|secret manager|apollo|bellerophon|games observed|retired.*email|⌘K|Ctrl-K' \
+            ggp-repository/ui/src; then
+            echo "Banned internal/infra jargon found in UI copy."
+            exit 1
+          fi
