@@ -6,12 +6,38 @@
   var lastSentHeight = 0;
   var lastMeasuredAvailW = 0;
   var rafPending = false;
+  var fitMode = 'width';
 
   function fitAndSendHeight() {
     rafPending = false;
     var stage = document.getElementById('ggp-board-stage');
     var root = document.getElementById('ggp-board-root');
     if (!stage || !root) return;
+
+    if (fitMode === 'contain') {
+      document.documentElement.classList.add('ggp-fit-contain');
+      if (document.body) document.body.classList.add('ggp-fit-contain');
+
+      var containW = Math.max(160, (document.documentElement.clientWidth || window.innerWidth || 320) - 24);
+      var containH = Math.max(160, (document.documentElement.clientHeight || window.innerHeight || 320) - 24);
+      root.style.transform = '';
+      var containRect = root.getBoundingClientRect();
+      var cNaturalW = Math.max(root.scrollWidth || 0, Math.ceil(containRect.width || 0));
+      var cNaturalH = Math.max(root.scrollHeight || 0, Math.ceil(containRect.height || 0));
+
+      root.style.transformOrigin = 'center center';
+      if (cNaturalW > 0 && cNaturalH > 0) {
+        var containScale = Math.max(0.25, Math.min(4, Math.min(containW / cNaturalW, containH / cNaturalH)));
+        root.style.transform = Math.abs(containScale - 1) > 0.01 ? 'scale(' + containScale + ')' : '';
+      } else {
+        root.style.transform = '';
+      }
+      stage.style.height = '';
+      return;
+    }
+
+    document.documentElement.classList.remove('ggp-fit-contain');
+    if (document.body) document.body.classList.remove('ggp-fit-contain');
 
     var availW = Math.max(160, (document.documentElement.clientWidth || window.innerWidth || 320) - 16);
     var prevTransform = root.style.transform;
@@ -194,11 +220,19 @@
   window.addEventListener('message', function (ev) {
     if (ev.source !== parent || !ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type === 'ggp:render') {
+      fitMode = ev.data.fitMode === 'contain' ? 'contain' : 'width';
       var root = document.getElementById('ggp-board-root');
       if (root && typeof ev.data.html === 'string') {
         // Parent sanitizes HTML via DOMPurify before sending across the sandbox boundary.
         root.innerHTML = ev.data.html;
         lastSentHeight = 0;
+        var imgs = root.getElementsByTagName('img');
+        for (var k = 0; k < imgs.length; k++) {
+          if (!imgs[k].complete) {
+            imgs[k].addEventListener('load', scheduleFit, { once: true });
+            imgs[k].addEventListener('error', scheduleFit, { once: true });
+          }
+        }
       }
       if (ev.data.allowLegacyScript && typeof ev.data.legacyScript === 'string' && ev.data.legacyScript) {
         if (ev.data.legacyScript !== lastLegacyCode) {

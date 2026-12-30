@@ -40,6 +40,23 @@
     .ggp-legal-cell:active {
       box-shadow: inset 0 0 0 9999px rgba(37, 99, 235, 0.30);
     }
+    html.ggp-fit-contain,
+    body.ggp-fit-contain {
+      width: 100%;
+      height: 100%;
+    }
+    body.ggp-fit-contain {
+      padding: 12px;
+    }
+    body.ggp-fit-contain #ggp-board-stage {
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      justify-content: center;
+    }
+    body.ggp-fit-contain #ggp-board-root {
+      transform-origin: center center;
+    }
   </style>
 </head>
 <body>
