@@ -95,6 +95,9 @@ public final class DatastoreGameStore {
     }
 
     public Optional<BaseGameStore.ResourceResponse> get(String subPath) {
+        if ("/games".equals(subPath)) {
+            subPath = "/games/";
+        }
         if (subPath == null || !subPath.startsWith("/games/")) {
             return Optional.empty();
         }

@@ -50,6 +50,10 @@ public final class BaseGameStore {
     public record ResourceResponse(byte[] bytes, String contentType) {}
 
     public Optional<ResourceResponse> get(String subPath) throws IOException {
+        return get(subPath, null);
+    }
+
+    public Optional<ResourceResponse> get(String subPath, String requestScheme) throws IOException {
         if (subPath == null || subPath.isBlank()) {
             return Optional.empty();
         }
@@ -58,7 +62,7 @@ public final class BaseGameStore {
             return Optional.empty();
         }
 
-        if (normalizedPath.equals("/games/")) {
+        if (normalizedPath.equals("/games/") || normalizedPath.equals("/games")) {
             return Optional.of(new ResourceResponse(getGameListJson(), "application/json; charset=utf-8"));
         }
         if (normalizedPath.equals("/games/metadata")) {
@@ -69,7 +73,7 @@ public final class BaseGameStore {
             if (!normalizedPath.startsWith("/resources/")) {
                 return Optional.empty();
             }
-            return readDirectResource(normalizedPath);
+            return readDirectResource(normalizedPath, requestScheme);
         }
 
         // Accessing a game folder returns its METADATA JSON
@@ -115,7 +119,7 @@ public final class BaseGameStore {
                     byte[] enriched = buildEnrichedMetadata(prefix, candidate, explicitVersion, maxVersion);
                     return Optional.of(new ResourceResponse(enriched, "application/json; charset=utf-8"));
                 }
-                return Optional.of(readTransformedFile(candidate));
+                return Optional.of(readTransformedFile(candidate, requestScheme));
             }
         }
         return Optional.empty();
@@ -129,7 +133,7 @@ public final class BaseGameStore {
         return Optional.of(new ResourceResponse(Files.readAllBytes(robots), "text/plain; charset=utf-8"));
     }
 
-    private Optional<ResourceResponse> readDirectResource(String normalizedPath) throws IOException {
+    private Optional<ResourceResponse> readDirectResource(String normalizedPath, String requestScheme) throws IOException {
         Path target = resolveSafe(normalizedPath.substring(1));
         if (target == null || !Files.exists(target)) {
             return Optional.empty();
@@ -142,14 +146,24 @@ public final class BaseGameStore {
             Collections.sort(names);
             return Optional.of(new ResourceResponse(MAPPER.writeValueAsBytes(names), "application/json; charset=utf-8"));
         }
-        return Optional.of(readTransformedFile(target));
+        return Optional.of(readTransformedFile(target, requestScheme));
     }
 
-    private ResourceResponse readTransformedFile(Path file) throws IOException {
+    private String effectiveRepoBaseUrl(String requestScheme) {
+        if ("http".equalsIgnoreCase(requestScheme) && repoBaseUrl.startsWith("https://")) {
+            return "http://" + repoBaseUrl.substring("https://".length());
+        }
+        if ("https".equalsIgnoreCase(requestScheme) && repoBaseUrl.startsWith("http://")) {
+            return "https://" + repoBaseUrl.substring("http://".length());
+        }
+        return repoBaseUrl;
+    }
+
+    private ResourceResponse readTransformedFile(Path file, String requestScheme) throws IOException {
         String name = file.getFileName().toString().toLowerCase();
         if (name.endsWith(".xsl")) {
             String content = Files.readString(file, StandardCharsets.UTF_8);
-            String transformed = "<!DOCTYPE stylesheet [<!ENTITY ROOT \"" + repoBaseUrl + "\">]>\n\n" + content;
+            String transformed = "<!DOCTYPE stylesheet [<!ENTITY ROOT \"" + effectiveRepoBaseUrl(requestScheme) + "\">]>\n\n" + content;
             return new ResourceResponse(transformed.getBytes(StandardCharsets.UTF_8), "application/xml; charset=utf-8");
         }
         if (name.endsWith(".js")) {

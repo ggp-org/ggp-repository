@@ -79,7 +79,7 @@ public final class RepositoryServer {
         }
         this.similarityIndex.warmAsync();
         this.catalogService.warmAsync();
-        this.rateLimiter = new RateLimiter(360, Duration.ofMinutes(1));
+        this.rateLimiter = new RateLimiter(2400, Duration.ofMinutes(1));
         this.app = createApp();
     }
 
@@ -130,9 +130,12 @@ public final class RepositoryServer {
         javalin.get("/api/catalog", this::handleCatalog);
         javalin.get("/api/game/{repo}/{gameKey}", this::handleGameBundle);
         javalin.get("/api/similar/{repo}/{gameKey}", this::handleSimilarGames);
+        javalin.get("/base/games", ctx -> handleRepoRequest(ctx, "base"));
         javalin.get("/base/games/*", ctx -> handleRepoRequest(ctx, "base"));
         javalin.get("/base/resources/*", ctx -> handleRepoRequest(ctx, "base"));
+        javalin.get("/dresden/games", ctx -> handleRepoRequest(ctx, "dresden"));
         javalin.get("/dresden/games/*", ctx -> handleRepoRequest(ctx, "dresden"));
+        javalin.get("/stanford/games", ctx -> handleRepoRequest(ctx, "stanford"));
         javalin.get("/stanford/games/*", ctx -> handleRepoRequest(ctx, "stanford"));
 
         javalin.error(404, ctx -> {
@@ -286,8 +289,9 @@ public final class RepositoryServer {
             return;
         }
         String subPath = path.substring(prefix.length());
+        String requestScheme = resolveRequestScheme(ctx);
         Optional<BaseGameStore.ResourceResponse> response = switch (repo) {
-            case "base" -> baseStore.get(subPath);
+            case "base" -> baseStore.get(subPath, requestScheme);
             case "dresden" -> dresdenStore.get(subPath);
             case "stanford" -> stanfordStore.get(subPath);
             default -> Optional.empty();
@@ -299,6 +303,24 @@ public final class RepositoryServer {
         ctx.header("Cache-Control", "public, max-age=600, s-maxage=600, stale-while-revalidate=3600");
         ctx.contentType(response.get().contentType());
         ctx.result(response.get().bytes());
+    }
+
+    private static String resolveRequestScheme(Context ctx) {
+        String forwarded = ctx.header("X-Forwarded-Proto");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String first = forwarded.split(",")[0].trim().toLowerCase(Locale.ROOT);
+            if (first.equals("http") || first.equals("https")) {
+                return first;
+            }
+        }
+        String scheme = ctx.scheme();
+        if (scheme != null) {
+            String lower = scheme.trim().toLowerCase(Locale.ROOT);
+            if (lower.equals("http") || lower.equals("https")) {
+                return lower;
+            }
+        }
+        return "https";
     }
 
     private void serveUiIndex(Context ctx) throws IOException {
