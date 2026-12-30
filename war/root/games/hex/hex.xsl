@@ -37,7 +37,21 @@
         float: left;
         width: 40px;
         height: 76px;
+        line-height: 76px;
+        text-align: center;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         background: transparent;
+      }
+
+      .hex .middle p
+      {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        line-height: 76px;
+        text-align: center;
       }
 
       .hex .right
