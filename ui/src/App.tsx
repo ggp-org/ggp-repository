@@ -231,12 +231,44 @@ export function App() {
     }
   }, [repoFilter, urlQuery, selected, loadingGame]);
 
-  // Update document title
+  // Update document title, meta description, and canonical link
   useEffect(() => {
-    document.title = selected
+    const title = selected
       ? `${selected.gameName ?? selected.key} — GGP.org Game Rulesets`
       : 'Game Rulesets — GGP.org';
-  }, [selected]);
+    const canonical = selected
+      ? `https://games.ggp.org/?repo=${encodeURIComponent(selected.repo)}&game=${encodeURIComponent(selected.key)}`
+      : repoFilter !== 'all'
+        ? `https://games.ggp.org/?repo=${encodeURIComponent(repoFilter)}`
+        : 'https://games.ggp.org/';
+    const description = selected
+      ? `Explore ${selected.gameName ?? selected.key} (${selected.repo}/${selected.key}): ruleset, board visualization, match statistics, top players, and live play on GGP.org.`
+      : 'Browse and search open General Game Playing (GDL) game rulesets across the Base, Dresden, and Stanford collections with board visualizers, statistics, and live play.';
+
+    document.title = title;
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+    upsertMeta('name', 'description', description);
+    upsertMeta('property', 'og:title', title);
+    upsertMeta('property', 'og:description', description);
+    upsertMeta('property', 'og:url', canonical);
+    upsertMeta('name', 'twitter:title', title);
+    upsertMeta('name', 'twitter:description', description);
+    let canonEl = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonEl) {
+      canonEl = document.createElement('link');
+      canonEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonEl);
+    }
+    canonEl.setAttribute('href', canonical);
+  }, [selected, repoFilter]);
 
   // Reset pagination whenever filters or sort change
   useEffect(() => {

@@ -111,6 +111,8 @@ public final class RepositoryServer {
             }
         });
 
+        javalin.get("/sitemap.xml", this::handleSitemap);
+
         // Static UI routes
         javalin.get("/", this::serveUiIndex);
         javalin.get("/index.html", this::serveUiIndex);
@@ -199,9 +201,20 @@ public final class RepositoryServer {
         return javalin;
     }
 
+    private void handleSitemap(Context ctx) {
+        applyHeaders(ctx, SecurityHeaders.apiDefaults());
+        if (!checkRateLimit(ctx)) {
+            return;
+        }
+        ctx.header("Cache-Control", "public, max-age=300, s-maxage=300, stale-while-revalidate=1800");
+        ctx.contentType("application/xml; charset=utf-8");
+        ctx.result(catalogService.getSitemapXml());
+    }
+
     private void handleCatalog(Context ctx) {
         applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
+        ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
             return;
         }
@@ -213,6 +226,7 @@ public final class RepositoryServer {
     private void handleGameBundle(Context ctx) throws IOException {
         applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
+        ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
             return;
         }
@@ -246,6 +260,7 @@ public final class RepositoryServer {
     private void handleSimilarGames(Context ctx) throws IOException {
         applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
+        ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
             return;
         }
@@ -279,6 +294,7 @@ public final class RepositoryServer {
     private void handleRepoRequest(Context ctx, String repo) throws IOException {
         applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
+        ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
             return;
         }
@@ -336,15 +352,178 @@ public final class RepositoryServer {
             ctx.status(404).contentType("text/plain; charset=utf-8").result("UI build not found");
             return;
         }
+        String rawHtml = Files.readString(index, StandardCharsets.UTF_8);
+        String enriched = injectSeoMetadata(ctx, rawHtml);
         ctx.header("Cache-Control", "no-cache");
         ctx.contentType("text/html; charset=utf-8");
-        ctx.result(Files.readAllBytes(index));
+        ctx.result(enriched.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String injectSeoMetadata(Context ctx, String templateHtml) {
+        String pathRepo = switch (ctx.path()) {
+            case "/base", "/base/" -> "base";
+            case "/dresden", "/dresden/" -> "dresden";
+            case "/stanford", "/stanford/" -> "stanford";
+            default -> "";
+        };
+        String queryRepo = ctx.queryParam("repo");
+        String repoHint = (queryRepo != null && !queryRepo.isBlank()) ? queryRepo.trim().toLowerCase(Locale.ROOT) : pathRepo;
+        String gameParam = ctx.queryParam("game");
+
+        String ogImage = "https://www.ggp.org/images/og-card.jpg";
+        String ogImageAlt = "GGP.org — General Game Playing: Rulesets, Match Archives & Live AI Play";
+        String title;
+        String description;
+        String canonical;
+        String jsonLd;
+        String noscriptHtml = "";
+
+        Optional<GameCatalogService.GameSeoInfo> gameSeo = Optional.empty();
+        if (gameParam != null && !gameParam.isBlank()) {
+            try {
+                gameSeo = catalogService.getGameSeoInfo(repoHint, gameParam.trim());
+            } catch (IOException e) {
+                LOG.warn("Failed loading SEO metadata for game {}: {}", gameParam, e.getMessage());
+            }
+        }
+
+        if (gameSeo.isPresent()) {
+            GameCatalogService.GameSeoInfo info = gameSeo.get();
+            title = info.gameName() + " — GGP.org Game Rulesets";
+            description = buildGameMetaDescription(info);
+            canonical = "https://games.ggp.org/?repo="
+                + URLEncoder.encode(info.repo(), StandardCharsets.UTF_8)
+                + "&game="
+                + URLEncoder.encode(info.key(), StandardCharsets.UTF_8);
+            try {
+                Map<String, Object> dataset = Map.of(
+                    "@context", "https://schema.org",
+                    "@type", "Dataset",
+                    "name", info.gameName() + " (GDL Ruleset)",
+                    "description", description,
+                    "url", canonical,
+                    "creator", Map.of("@type", "Organization", "name", "GGP.org", "url", "https://www.ggp.org/"),
+                    "distribution", List.of(Map.of(
+                        "@type", "DataDownload",
+                        "encodingFormat", "text/plain",
+                        "contentUrl", "https://games.ggp.org/" + info.repo() + "/games/" + info.key() + "/"
+                    ))
+                );
+                Map<String, Object> breadcrumbs = Map.of(
+                    "@context", "https://schema.org",
+                    "@type", "BreadcrumbList",
+                    "itemListElement", List.of(
+                        Map.of("@type", "ListItem", "position", 1, "name", "GGP.org", "item", "https://www.ggp.org/"),
+                        Map.of("@type", "ListItem", "position", 2, "name", "Game Rulesets", "item", "https://games.ggp.org/"),
+                        Map.of("@type", "ListItem", "position", 3, "name", info.gameName(), "item", canonical)
+                    )
+                );
+                jsonLd = MAPPER.writeValueAsString(dataset).replace("</", "<\\/")
+                    + "</script>\n    <script type=\"application/ld+json\" data-ggp-seo=\"true\">"
+                    + MAPPER.writeValueAsString(breadcrumbs).replace("</", "<\\/");
+            } catch (IOException e) {
+                jsonLd = "";
+            }
+            noscriptHtml = "<noscript><main><h1>" + escapeHtml(info.gameName()) + "</h1><p>"
+                + escapeHtml(description) + "</p><p><a href=\"https://games.ggp.org/\">Browse all game rulesets</a></p></main></noscript>";
+        } else {
+            boolean hasRepoFilter = !repoHint.isEmpty() && VALID_REPOS.contains(repoHint);
+            String repoLabel = hasRepoFilter
+                ? repoHint.substring(0, 1).toUpperCase(Locale.ROOT) + repoHint.substring(1)
+                : "";
+            title = hasRepoFilter ? repoLabel + " Game Rulesets — GGP.org" : "Game Rulesets — GGP.org";
+            description = hasRepoFilter
+                ? "Browse open General Game Playing (GDL) rulesets in the " + repoLabel + " collection on GGP.org."
+                : "Browse and search open General Game Playing (GDL) game rulesets across the Base, Dresden, and Stanford collections with board visualizers, statistics, and live play.";
+            canonical = hasRepoFilter
+                ? "https://games.ggp.org/?repo=" + URLEncoder.encode(repoHint, StandardCharsets.UTF_8)
+                : "https://games.ggp.org/";
+            try {
+                Map<String, Object> website = Map.of(
+                    "@context", "https://schema.org",
+                    "@type", "WebSite",
+                    "name", "GGP.org Game Rulesets",
+                    "url", "https://games.ggp.org/",
+                    "potentialAction", Map.of(
+                        "@type", "SearchAction",
+                        "target", "https://games.ggp.org/?q={search_term_string}",
+                        "query-input", "required name=search_term_string"
+                    )
+                );
+                Map<String, Object> collection = Map.of(
+                    "@context", "https://schema.org",
+                    "@type", "CollectionPage",
+                    "name", title,
+                    "description", description,
+                    "url", canonical
+                );
+                jsonLd = MAPPER.writeValueAsString(website).replace("</", "<\\/")
+                    + "</script>\n    <script type=\"application/ld+json\" data-ggp-seo=\"true\">"
+                    + MAPPER.writeValueAsString(collection).replace("</", "<\\/");
+            } catch (IOException e) {
+                jsonLd = "";
+            }
+        }
+
+        String cleaned = templateHtml
+            .replaceAll("(?is)\\s*<title>.*?</title>", "")
+            .replaceAll("(?is)\\s*<meta\\s+name=\"(?:description|robots|twitter:[^\"]+)\"[^>]*/?>", "")
+            .replaceAll("(?is)\\s*<meta\\s+property=\"og:[^\"]+\"[^>]*/?>", "")
+            .replaceAll("(?is)\\s*<link\\s+rel=\"canonical\"[^>]*/?>", "")
+            .replaceAll("(?is)\\s*<script\\s+type=\"application/ld\\+json\"[^>]*>.*?</script>", "");
+
+        StringBuilder head = new StringBuilder(1024);
+        head.append("<title>").append(escapeHtml(title)).append("</title>\n    ");
+        head.append("<meta name=\"description\" content=\"").append(escapeHtml(description)).append("\" />\n    ");
+        head.append("<meta name=\"robots\" content=\"index, follow\" />\n    ");
+        head.append("<link rel=\"canonical\" href=\"").append(escapeHtml(canonical)).append("\" />\n    ");
+        head.append("<meta property=\"og:site_name\" content=\"GGP.org\" />\n    ");
+        head.append("<meta property=\"og:type\" content=\"website\" />\n    ");
+        head.append("<meta property=\"og:title\" content=\"").append(escapeHtml(title)).append("\" />\n    ");
+        head.append("<meta property=\"og:description\" content=\"").append(escapeHtml(description)).append("\" />\n    ");
+        head.append("<meta property=\"og:url\" content=\"").append(escapeHtml(canonical)).append("\" />\n    ");
+        head.append("<meta property=\"og:image\" content=\"").append(ogImage).append("\" />\n    ");
+        head.append("<meta property=\"og:image:width\" content=\"1200\" />\n    ");
+        head.append("<meta property=\"og:image:height\" content=\"630\" />\n    ");
+        head.append("<meta property=\"og:image:alt\" content=\"").append(escapeHtml(ogImageAlt)).append("\" />\n    ");
+        head.append("<meta name=\"twitter:card\" content=\"summary_large_image\" />\n    ");
+        head.append("<meta name=\"twitter:title\" content=\"").append(escapeHtml(title)).append("\" />\n    ");
+        head.append("<meta name=\"twitter:description\" content=\"").append(escapeHtml(description)).append("\" />\n    ");
+        head.append("<meta name=\"twitter:image\" content=\"").append(ogImage).append("\" />\n    ");
+        head.append("<meta name=\"twitter:image:alt\" content=\"").append(escapeHtml(ogImageAlt)).append("\" />");
+        if (!jsonLd.isEmpty()) {
+            head.append("\n    <script type=\"application/ld+json\" data-ggp-seo=\"true\">").append(jsonLd).append("</script>");
+        }
+
+        String updated = cleaned.replace("</head>", "    " + head + "\n  </head>");
+        if (!noscriptHtml.isEmpty()) {
+            updated = updated.replace("<div id=\"root\"></div>", "<div id=\"root\"></div>\n    " + noscriptHtml);
+        }
+        return updated;
+    }
+
+    private static String buildGameMetaDescription(GameCatalogService.GameSeoInfo info) {
+        String raw = info.description().replaceAll("\\s+", " ").trim();
+        if (!raw.isEmpty()) {
+            return raw.length() > 160 ? raw.substring(0, 157).trim() + "..." : raw;
+        }
+        String rolesPart = info.numRoles() > 0 ? info.numRoles() + "-player " : "";
+        return rolesPart + "General Game Playing ruleset (" + info.repo() + "/" + info.key()
+            + ") with GDL rules, match statistics, and player leaderboards on GGP.org.";
+    }
+
+    private static String escapeHtml(String raw) {
+        return raw.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;");
     }
 
     private void serveSandboxHtml(Context ctx) throws IOException {
         applyHeaders(ctx, SecurityHeaders.htmlDefaults(SANDBOX_CSP));
         ctx.header("X-Frame-Options", "SAMEORIGIN");
         ctx.header("Cross-Origin-Resource-Policy", "cross-origin");
+        ctx.header("X-Robots-Tag", "noindex, nofollow");
         Path file = config.uiDistDir().resolve("ggp-sandbox.html").normalize();
         if (!file.startsWith(config.uiDistDir()) || !Files.isRegularFile(file)) {
             ctx.status(404).result("Not found");
@@ -367,6 +546,9 @@ public final class RepositoryServer {
             return;
         }
         ctx.header("X-Content-Type-Options", "nosniff");
+        if (rel.equals("ggp-sandbox.js")) {
+            ctx.header("X-Robots-Tag", "noindex, nofollow");
+        }
         ctx.header(
             "Cache-Control",
             rel.startsWith("assets/")

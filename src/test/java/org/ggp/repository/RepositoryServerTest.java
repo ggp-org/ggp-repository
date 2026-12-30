@@ -186,5 +186,47 @@ class RepositoryServerTest {
         );
         assertEquals(200, sandboxJs.statusCode());
         assertEquals("no-cache", sandboxJs.headers().firstValue("Cache-Control").orElse(""));
+        assertEquals("noindex, nofollow", sandboxJs.headers().firstValue("X-Robots-Tag").orElse(""));
+    }
+
+    @Test
+    void seoEndpointsAndPerGameMetadataWork() throws Exception {
+        HttpResponse<String> robots = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/robots.txt")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, robots.statusCode());
+        assertTrue(robots.body().contains("Disallow: /api/"));
+        assertTrue(robots.body().contains("Sitemap: https://games.ggp.org/sitemap.xml"));
+
+        HttpResponse<String> sitemap = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/sitemap.xml")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, sitemap.statusCode());
+        assertTrue(sitemap.body().contains("<urlset"));
+        assertTrue(sitemap.body().contains("https://games.ggp.org/?repo=base&amp;game=hex"));
+
+        HttpResponse<String> hexPage = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/?repo=base&game=hex")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, hexPage.statusCode());
+        assertTrue(hexPage.body().contains("<title>Hex — GGP.org Game Rulesets</title>"));
+        assertTrue(hexPage.body().contains("https://games.ggp.org/?repo=base&amp;game=hex"));
+        assertTrue(hexPage.body().contains("\"@type\":\"Dataset\""));
+        assertTrue(hexPage.body().contains("https://www.ggp.org/images/og-card.jpg"));
+
+        HttpResponse<String> catalog = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/api/catalog")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals("noindex, nofollow", catalog.headers().firstValue("X-Robots-Tag").orElse(""));
+
+        HttpResponse<String> kif = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/base/games/hex/v0/hex.kif")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals("noindex, nofollow", kif.headers().firstValue("X-Robots-Tag").orElse(""));
     }
 }

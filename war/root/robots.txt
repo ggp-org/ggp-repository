@@ -1,5 +1,11 @@
 User-agent: *
+Allow: /
+Disallow: /api/
 Disallow: /base/
 Disallow: /cache/
 Disallow: /dresden/
 Disallow: /stanford/
+Disallow: /ggp-sandbox.html
+Disallow: /ggp-sandbox.js
+
+Sitemap: https://games.ggp.org/sitemap.xml

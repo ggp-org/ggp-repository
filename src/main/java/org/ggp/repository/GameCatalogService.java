@@ -189,6 +189,114 @@ public final class GameCatalogService {
         return Optional.of(MAPPER.writeValueAsBytes(out));
     }
 
+    public record GameSeoInfo(
+        String repo,
+        String key,
+        String gameName,
+        String description,
+        int numRoles,
+        List<String> roleNames,
+        String curator,
+        boolean hasStylesheet,
+        boolean hasUserInterface
+    ) {}
+
+    public Optional<GameSeoInfo> getGameSeoInfo(String repoHint, String gameKey) throws IOException {
+        if (gameKey == null || gameKey.isBlank()) {
+            return Optional.empty();
+        }
+        String cleanKey = gameKey.trim();
+        if (cleanKey.contains("/") || cleanKey.contains("..") || cleanKey.contains("\\")) {
+            return Optional.empty();
+        }
+        String normHint = repoHint == null ? "" : repoHint.trim().toLowerCase(Locale.ROOT);
+        List<String> candidates = (!normHint.isEmpty() && !"all".equals(normHint)
+            && List.of("base", "dresden", "stanford").contains(normHint))
+            ? List.of(normHint, "base", "dresden", "stanford").stream().distinct().toList()
+            : List.of("base", "dresden", "stanford");
+
+        for (String repo : candidates) {
+            Optional<BaseGameStore.ResourceResponse> metaResp = readRepoResource(repo, "/games/" + cleanKey + "/");
+            if (metaResp.isEmpty()) {
+                continue;
+            }
+            JsonNode meta = MAPPER.readTree(metaResp.get().bytes());
+            String gameName = meta.path("gameName").asText("").trim();
+            if (gameName.isEmpty()) {
+                gameName = cleanKey;
+            }
+            String descFile = meta.path("description").asText("");
+            String descText = descFile.isBlank() ? "" : readTextOrEmpty(repo, "/games/" + cleanKey + "/" + descFile).trim();
+            int numRoles = meta.path("numRoles").asInt(0);
+            List<String> roleNames = new ArrayList<>();
+            JsonNode rolesNode = meta.path("roleNames");
+            if (rolesNode.isArray()) {
+                for (JsonNode r : rolesNode) {
+                    if (r.isTextual() && !r.asText().isBlank()) {
+                        roleNames.add(r.asText().trim());
+                    }
+                }
+            }
+            if (numRoles <= 0 && !roleNames.isEmpty()) {
+                numRoles = roleNames.size();
+            }
+            String curator = meta.path("curator").asText("").trim();
+            boolean hasStylesheet = !meta.path("stylesheet").asText("").isBlank();
+            boolean hasUserInterface = !meta.path("user_interface").asText("").isBlank();
+            return Optional.of(new GameSeoInfo(
+                repo,
+                cleanKey,
+                gameName,
+                descText,
+                numRoles,
+                roleNames,
+                curator,
+                hasStylesheet,
+                hasUserInterface
+            ));
+        }
+        return Optional.empty();
+    }
+
+    public byte[] getSitemapXml() {
+        StringBuilder xml = new StringBuilder(32_768);
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        xml.append("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+        xml.append("  <url>\n    <loc>https://games.ggp.org/</loc>\n    <priority>1.0</priority>\n  </url>\n");
+        try {
+            JsonNode root = MAPPER.readTree(getCatalogJson());
+            JsonNode games = root.path("games");
+            if (games.isArray()) {
+                for (JsonNode g : games) {
+                    String repo = g.path("repo").asText("").trim();
+                    String key = g.path("key").asText("").trim();
+                    if (repo.isEmpty() || key.isEmpty()) {
+                        continue;
+                    }
+                    String encRepo = java.net.URLEncoder.encode(repo, StandardCharsets.UTF_8);
+                    String encKey = java.net.URLEncoder.encode(key, StandardCharsets.UTF_8);
+                    xml.append("  <url>\n    <loc>https://games.ggp.org/?repo=")
+                        .append(escapeXml(encRepo))
+                        .append("&amp;game=")
+                        .append(escapeXml(encKey))
+                        .append("</loc>\n    <priority>0.7</priority>\n  </url>\n");
+                }
+            }
+        } catch (IOException e) {
+            LOG.warn("Failed generating games sitemap entries: {}", e.getMessage());
+        }
+        xml.append("</urlset>\n");
+        return xml.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String escapeXml(String raw) {
+        return raw.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;");
+    }
+
     private Optional<BaseGameStore.ResourceResponse> readRepoResource(String repo, String subPath) throws IOException {
         return switch (repo) {
             case "base" -> baseStore != null ? baseStore.get(subPath) : Optional.empty();
