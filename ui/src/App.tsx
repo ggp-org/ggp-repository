@@ -98,6 +98,7 @@ export function App() {
   const browseDrawerRef = useRef<HTMLDetailsElement | null>(null);
   const catalogFetchRef = useRef<Promise<void> | null>(null);
   const prefetchedRef = useRef<Set<string>>(new Set());
+  const activeSelectionRef = useRef<string | null>(initial.gameKey ? `${initial.repo}:${initial.gameKey}` : null);
 
   const ensureCatalogLoaded = useCallback(() => {
     if (catalogFetchRef.current) return;
@@ -106,8 +107,8 @@ export function App() {
     }
     setCatalogError(null);
     catalogFetchRef.current = cachedFetchJson<CatalogResponse>('/api/catalog', {
-      freshTtlMs: 300_000,
-      staleTtlMs: 1_800_000,
+      freshTtlMs: 60_000,
+      staleTtlMs: 300_000,
       onUpdate: (fresh) => {
         if (Array.isArray(fresh?.games)) {
           setAllGames(fresh.games);
@@ -135,6 +136,8 @@ export function App() {
   const loadSingleGameBundle = useCallback(async (repoHint: RepoFilter, key: string) => {
     const cleanKey = key.trim();
     if (!cleanKey) return;
+    const reqId = `${repoHint}:${cleanKey}`;
+    activeSelectionRef.current = reqId;
     setLoadingGame(true);
     setGameError(null);
 
@@ -147,13 +150,21 @@ export function App() {
       const url = `/api/game/${encodeURIComponent(repo)}/${encodeURIComponent(cleanKey)}`;
       try {
         const bundle = await cachedFetchJson<GameBundleResponse>(url, {
-          freshTtlMs: 300_000,
-          staleTtlMs: 1_800_000
+          freshTtlMs: 60_000,
+          staleTtlMs: 300_000,
+          onUpdate: (fresh) => {
+            if (activeSelectionRef.current === reqId && fresh?.meta) {
+              setSelectedBundle(fresh);
+              setSelected(bundleToGameRow(fresh));
+            }
+          }
         });
         if (bundle?.meta) {
-          setSelectedBundle(bundle);
-          setSelected(bundleToGameRow(bundle));
-          setLoadingGame(false);
+          if (activeSelectionRef.current === reqId) {
+            setSelectedBundle(bundle);
+            setSelected(bundleToGameRow(bundle));
+            setLoadingGame(false);
+          }
           return;
         }
       } catch {
@@ -161,10 +172,12 @@ export function App() {
       }
     }
 
-    setSelected(null);
-    setSelectedBundle(null);
-    setLoadingGame(false);
-    setGameError(`Could not find game ruleset "${cleanKey}".`);
+    if (activeSelectionRef.current === reqId) {
+      setSelected(null);
+      setSelectedBundle(null);
+      setLoadingGame(false);
+      setGameError(`Could not find game ruleset "${cleanKey}".`);
+    }
   }, []);
 
   const prefetchGameBundle = useCallback((repo: RepoId, key: string) => {
@@ -173,8 +186,8 @@ export function App() {
     prefetchedRef.current.add(id);
     const url = `/api/game/${encodeURIComponent(repo)}/${encodeURIComponent(key)}`;
     void cachedFetchJson<GameBundleResponse>(url, {
-      freshTtlMs: 300_000,
-      staleTtlMs: 1_800_000
+      freshTtlMs: 60_000,
+      staleTtlMs: 300_000
     }).catch(() => {
       prefetchedRef.current.delete(id);
     });
@@ -198,6 +211,7 @@ export function App() {
       if (next.gameKey) {
         void loadSingleGameBundle(next.repo, next.gameKey);
       } else {
+        activeSelectionRef.current = null;
         setSelected(null);
         setSelectedBundle(null);
         setGameError(null);
@@ -234,9 +248,11 @@ export function App() {
       if (browseDrawerRef.current) {
         browseDrawerRef.current.open = false;
       }
+      const reqId = `${repo}:${key}`;
+      activeSelectionRef.current = reqId;
       const cachedBundle = peekCachedJson<GameBundleResponse>(
         `/api/game/${encodeURIComponent(repo)}/${encodeURIComponent(key)}`,
-        1_800_000
+        300_000
       );
       if (cachedBundle?.meta) {
         const row = bundleToGameRow(cachedBundle);
@@ -253,10 +269,10 @@ export function App() {
         void cachedFetchJson<GameBundleResponse>(
           `/api/game/${encodeURIComponent(repo)}/${encodeURIComponent(key)}`,
           {
-            freshTtlMs: 300_000,
-            staleTtlMs: 1_800_000,
+            freshTtlMs: 60_000,
+            staleTtlMs: 300_000,
             onUpdate: (fresh) => {
-              if (fresh?.meta) {
+              if (activeSelectionRef.current === reqId && fresh?.meta) {
                 setSelectedBundle(fresh);
                 setSelected(bundleToGameRow(fresh));
               }

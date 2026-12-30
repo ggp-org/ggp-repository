@@ -159,4 +159,32 @@ class RepositoryServerTest {
         assertTrue(resp.body().contains("https://github.com/ggp-org/ggp-repository/issues/new?template=bug_report.yml&amp;page_url="));
         assertTrue(resp.body().contains("does-not-exist-page"));
     }
+
+    @Test
+    void cacheControlMatchesAssetMutability() throws Exception {
+        HttpResponse<String> kif = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/base/games/hex/v0/hex.kif")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, kif.statusCode());
+        String kifCache = kif.headers().firstValue("Cache-Control").orElse("");
+        assertTrue(kifCache.contains("max-age=600"), "Expected max-age=600 for .kif: " + kifCache);
+        assertTrue(kifCache.contains("stale-while-revalidate=3600"), "Expected stale-while-revalidate=3600 for .kif: " + kifCache);
+
+        HttpResponse<String> xsl = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/base/games/hex/v0/hex.xsl")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, xsl.statusCode());
+        String xslCache = xsl.headers().firstValue("Cache-Control").orElse("");
+        assertTrue(xslCache.contains("max-age=60,"), "Expected max-age=60 for .xsl: " + xslCache);
+        assertTrue(xslCache.contains("stale-while-revalidate=300"), "Expected stale-while-revalidate=300 for .xsl: " + xslCache);
+
+        HttpResponse<String> sandboxJs = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/ggp-sandbox.js")).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, sandboxJs.statusCode());
+        assertEquals("no-cache", sandboxJs.headers().firstValue("Cache-Control").orElse(""));
+    }
 }

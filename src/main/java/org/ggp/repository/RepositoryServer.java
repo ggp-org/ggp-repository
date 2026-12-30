@@ -205,7 +205,7 @@ public final class RepositoryServer {
         if (!checkRateLimit(ctx)) {
             return;
         }
-        ctx.header("Cache-Control", "public, max-age=300, s-maxage=300, stale-while-revalidate=1800");
+        ctx.header("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
         ctx.contentType("application/json; charset=utf-8");
         ctx.result(catalogService.getCatalogJson());
     }
@@ -238,7 +238,7 @@ public final class RepositoryServer {
                 .result("{\"error\":\"Game not found\"}");
             return;
         }
-        ctx.header("Cache-Control", "public, max-age=300, s-maxage=300, stale-while-revalidate=1800");
+        ctx.header("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
         ctx.contentType("application/json; charset=utf-8");
         ctx.result(bundle.get());
     }
@@ -271,7 +271,7 @@ public final class RepositoryServer {
                 .result("{\"error\":\"Game not found\"}");
             return;
         }
-        ctx.header("Cache-Control", "public, max-age=300, s-maxage=300, stale-while-revalidate=1800");
+        ctx.header("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
         ctx.contentType("application/json; charset=utf-8");
         ctx.result(MAPPER.writeValueAsBytes(Map.of("similar", similar.get())));
     }
@@ -300,7 +300,13 @@ public final class RepositoryServer {
             ctx.status(404).contentType("application/json; charset=utf-8").result("{\"error\":\"Not found\"}");
             return;
         }
-        ctx.header("Cache-Control", "public, max-age=600, s-maxage=600, stale-while-revalidate=3600");
+        boolean isImmutableGdl = subPath.toLowerCase(Locale.ROOT).endsWith(".kif");
+        ctx.header(
+            "Cache-Control",
+            isImmutableGdl
+                ? "public, max-age=600, s-maxage=600, stale-while-revalidate=3600"
+                : "public, max-age=60, s-maxage=60, stale-while-revalidate=300"
+        );
         ctx.contentType(response.get().contentType());
         ctx.result(response.get().bytes());
     }
@@ -365,7 +371,9 @@ public final class RepositoryServer {
             "Cache-Control",
             rel.startsWith("assets/")
                 ? "public, max-age=31536000, immutable"
-                : "public, max-age=86400"
+                : rel.equals("ggp-sandbox.js")
+                    ? "no-cache"
+                    : "public, max-age=86400"
         );
         ctx.contentType(BaseGameStore.contentTypeFor(target.getFileName().toString().toLowerCase()));
         ctx.result(Files.readAllBytes(target));

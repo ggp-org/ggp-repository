@@ -23,6 +23,23 @@
         margin-bottom: -36px;
       }
 
+      .hex-row::after
+      {
+        content: "";
+        display: table;
+        clear: both;
+      }
+
+      .hex-row:last-child
+      {
+        padding-bottom: 38px;
+      }
+
+      .hex:last-child
+      {
+        margin-right: 0;
+      }
+
       .hex .left
       {
         float: left;
