@@ -326,6 +326,8 @@ public final class GameCatalogService {
         }
     }
 
+    private static final int MAX_STATS_RESPONSE_BYTES = 5 * 1024 * 1024;
+
     private void refreshStatsAsync() {
         if (statsUrl.isEmpty() || !refreshingStats.compareAndSet(false, true)) {
             return;
@@ -333,22 +335,29 @@ public final class GameCatalogService {
         Thread worker = new Thread(() -> {
             try {
                 HttpRequest req = HttpRequest.newBuilder(URI.create(statsUrl))
-                    .timeout(Duration.ofSeconds(6))
+                    .timeout(Duration.ofSeconds(5))
                     .header("Accept", "application/json")
                     .GET()
                     .build();
-                HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    StatsSnapshot parsed = parseStatsSnapshot(resp.body());
-                    statsSnapshot = parsed;
-                    LOG.info(
-                        "Loaded overall stats for catalog ranking (avgMoves={}, skill={}, diff={})",
-                        parsed.averageMoves().size(),
-                        parsed.roleCorrelationWithSkill().size(),
-                        parsed.agonScaledDifficulty().size()
-                    );
-                } else {
-                    LOG.warn("Overall stats fetch returned HTTP {}", resp.statusCode());
+                HttpResponse<java.io.InputStream> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofInputStream());
+                try (java.io.InputStream in = resp.body()) {
+                    if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                        byte[] body = readBounded(in, MAX_STATS_RESPONSE_BYTES);
+                        if (body == null) {
+                            LOG.warn("Overall stats response exceeded {} bytes; ignoring.", MAX_STATS_RESPONSE_BYTES);
+                            return;
+                        }
+                        StatsSnapshot parsed = parseStatsSnapshot(body);
+                        statsSnapshot = parsed;
+                        LOG.info(
+                            "Loaded overall stats for catalog ranking (avgMoves={}, skill={}, diff={})",
+                            parsed.averageMoves().size(),
+                            parsed.roleCorrelationWithSkill().size(),
+                            parsed.agonScaledDifficulty().size()
+                        );
+                    } else {
+                        LOG.warn("Overall stats fetch returned HTTP {}", resp.statusCode());
+                    }
                 }
             } catch (Exception e) {
                 LOG.warn("Overall stats fetch failed: {}", e.getMessage());
@@ -358,6 +367,21 @@ public final class GameCatalogService {
         }, "ggp-catalog-stats-refresh");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    private static byte[] readBounded(java.io.InputStream in, int maxBytes) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(Math.min(64 * 1024, maxBytes));
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                return null;
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     private static StatsSnapshot parseStatsSnapshot(byte[] jsonBytes) throws IOException {

@@ -10,4 +10,3 @@ handlers:
     secure: optional
 env_variables:
   GGP_REPO_BASE_URL: "https://games.ggp.org/base"
-  GGP_ENABLE_SCRAPERS: "false"

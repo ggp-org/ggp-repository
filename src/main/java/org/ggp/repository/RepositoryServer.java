@@ -90,7 +90,7 @@ public final class RepositoryServer {
         });
 
         javalin.options("/*", ctx -> {
-            applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
+            applyHeaders(ctx, SecurityHeaders.publicReadOnlyCorsHeaders());
             ctx.status(204);
         });
 
@@ -212,7 +212,7 @@ public final class RepositoryServer {
     }
 
     private void handleCatalog(Context ctx) {
-        applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
+        applyHeaders(ctx, SecurityHeaders.publicReadOnlyCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
         ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
@@ -224,7 +224,7 @@ public final class RepositoryServer {
     }
 
     private void handleGameBundle(Context ctx) throws IOException {
-        applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
+        applyHeaders(ctx, SecurityHeaders.publicReadOnlyCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
         ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
@@ -258,7 +258,7 @@ public final class RepositoryServer {
     }
 
     private void handleSimilarGames(Context ctx) throws IOException {
-        applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
+        applyHeaders(ctx, SecurityHeaders.publicReadOnlyCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
         ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
@@ -292,7 +292,7 @@ public final class RepositoryServer {
     }
 
     private void handleRepoRequest(Context ctx, String repo) throws IOException {
-        applyHeaders(ctx, SecurityHeaders.publicCorsHeaders());
+        applyHeaders(ctx, SecurityHeaders.publicReadOnlyCorsHeaders());
         applyHeaders(ctx, SecurityHeaders.apiDefaults());
         ctx.header("X-Robots-Tag", "noindex, nofollow");
         if (!checkRateLimit(ctx)) {
@@ -345,6 +345,21 @@ public final class RepositoryServer {
         return "https";
     }
 
+    private volatile String cachedIndexHtml;
+    private volatile long cachedIndexMtime = Long.MIN_VALUE;
+
+    private String readCachedIndexHtml(Path index) throws IOException {
+        long mtime = Files.getLastModifiedTime(index).toMillis();
+        String cached = cachedIndexHtml;
+        if (cached != null && mtime == cachedIndexMtime) {
+            return cached;
+        }
+        String loaded = Files.readString(index, StandardCharsets.UTF_8);
+        cachedIndexHtml = loaded;
+        cachedIndexMtime = mtime;
+        return loaded;
+    }
+
     private void serveUiIndex(Context ctx) throws IOException {
         applyHeaders(ctx, SecurityHeaders.htmlDefaults(UI_CSP));
         Path index = config.uiDistDir().resolve("index.html").normalize();
@@ -352,7 +367,7 @@ public final class RepositoryServer {
             ctx.status(404).contentType("text/plain; charset=utf-8").result("UI build not found");
             return;
         }
-        String rawHtml = Files.readString(index, StandardCharsets.UTF_8);
+        String rawHtml = readCachedIndexHtml(index);
         String enriched = injectSeoMetadata(ctx, rawHtml);
         ctx.header("Cache-Control", "no-cache");
         ctx.contentType("text/html; charset=utf-8");

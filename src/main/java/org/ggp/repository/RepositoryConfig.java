@@ -12,8 +12,7 @@ public record RepositoryConfig(
     int port,
     Path repoRootDir,
     Path uiDistDir,
-    String repoBaseUrl,
-    boolean enableScrapers
+    String repoBaseUrl
 ) {
     public record RepoRootHandle(Path rootPath, Closeable closeable) implements Closeable {
         @Override
@@ -39,8 +38,7 @@ public record RepositoryConfig(
         }
         Path uiDist = Path.of(envOrDefault("GGP_UI_DIST_DIR", "ui/dist")).toAbsolutePath().normalize();
         String baseUrl = envOrDefault("GGP_REPO_BASE_URL", "https://games.ggp.org/base").replaceAll("/+$", "");
-        boolean scrapers = Boolean.parseBoolean(envOrDefault("GGP_ENABLE_SCRAPERS", "false"));
-        return new RepositoryConfig(port, repoRoot, uiDist, baseUrl, scrapers);
+        return new RepositoryConfig(port, repoRoot, uiDist, baseUrl);
     }
 
     public static RepoRootHandle openRepoRoot(Path repoRoot) throws IOException {

@@ -25,8 +25,7 @@ class RepositoryServerTest {
             0,
             Path.of("war/root").toAbsolutePath().normalize(),
             Path.of("ui/dist").toAbsolutePath().normalize(),
-            "https://games.ggp.org/base",
-            false
+            "https://games.ggp.org/base"
         );
         server = new RepositoryServer(cfg, null);
         Javalin app = server.start(0);

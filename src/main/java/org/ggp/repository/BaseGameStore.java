@@ -163,6 +163,30 @@ public final class BaseGameStore {
         return repoBaseUrl;
     }
 
+    private volatile String cachedBoardInterfaceJs;
+    private volatile long cachedBoardInterfaceMtime = Long.MIN_VALUE;
+
+    private String readBoardInterfaceJs() throws IOException {
+        Path boardJs = resolveSafe("resources/scripts/BoardInterface.js");
+        if (boardJs == null || !Files.isRegularFile(boardJs)) {
+            return null;
+        }
+        long mtime = -1L;
+        try {
+            mtime = Files.getLastModifiedTime(boardJs).toMillis();
+        } catch (IOException ignored) {
+            mtime = -1L;
+        }
+        String cached = cachedBoardInterfaceJs;
+        if (cached != null && mtime == cachedBoardInterfaceMtime) {
+            return cached;
+        }
+        String loaded = Files.readString(boardJs, StandardCharsets.UTF_8);
+        cachedBoardInterfaceJs = loaded;
+        cachedBoardInterfaceMtime = mtime;
+        return loaded;
+    }
+
     private ResourceResponse readTransformedFile(Path file, String requestScheme) throws IOException {
         String name = file.getFileName().toString().toLowerCase();
         if (name.endsWith(".xsl")) {
@@ -173,9 +197,8 @@ public final class BaseGameStore {
         if (name.endsWith(".js")) {
             String content = Files.readString(file, StandardCharsets.UTF_8);
             if (content.contains("[BOARD_INTERFACE_JS]")) {
-                Path boardJs = resolveSafe("resources/scripts/BoardInterface.js");
-                if (boardJs != null && Files.isRegularFile(boardJs)) {
-                    String commonJs = Files.readString(boardJs, StandardCharsets.UTF_8);
+                String commonJs = readBoardInterfaceJs();
+                if (commonJs != null) {
                     content = content.replaceFirst(
                         Pattern.quote("[BOARD_INTERFACE_JS]"),
                         Matcher.quoteReplacement(commonJs)

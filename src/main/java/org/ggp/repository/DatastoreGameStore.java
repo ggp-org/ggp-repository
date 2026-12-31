@@ -37,6 +37,8 @@ public final class DatastoreGameStore {
     private final Datastore datastore;
     private final String entityKind;
     private final AtomicBoolean refreshing = new AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<Snapshot>> inFlightLoad =
+        new java.util.concurrent.atomic.AtomicReference<>();
     private final java.util.concurrent.ConcurrentHashMap<String, Long> negativeCache =
         new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Snapshot snapshot;
@@ -184,29 +186,65 @@ public final class DatastoreGameStore {
     private Snapshot getOrLoadSnapshot() {
         Snapshot current = snapshot;
         if (current != null) {
-            if (Duration.between(current.loadedAt(), Instant.now()).compareTo(CACHE_TTL) >= 0) {
+            if (current.loadedAt().equals(Instant.EPOCH)
+                || Duration.between(current.loadedAt(), Instant.now()).compareTo(CACHE_TTL) >= 0) {
                 triggerBackgroundRefresh();
             }
             return current;
         }
-        synchronized (this) {
-            current = snapshot;
-            if (current != null) {
-                return current;
-            }
-            snapshot = loadAll();
-            return snapshot;
-        }
+        return startOrJoinColdLoad().join();
     }
 
-    private void triggerBackgroundRefresh() {
-        if (datastore == null || !refreshing.compareAndSet(false, true)) {
-            return;
+    private java.util.concurrent.CompletableFuture<Snapshot> startOrJoinColdLoad() {
+        java.util.concurrent.CompletableFuture<Snapshot> existing = inFlightLoad.get();
+        if (existing != null) {
+            return existing;
+        }
+        java.util.concurrent.CompletableFuture<Snapshot> created = new java.util.concurrent.CompletableFuture<>();
+        if (!inFlightLoad.compareAndSet(null, created)) {
+            java.util.concurrent.CompletableFuture<Snapshot> racer = inFlightLoad.get();
+            if (racer != null) {
+                return racer;
+            }
+            return java.util.concurrent.CompletableFuture.completedFuture(snapshot != null ? snapshot : emptySnapshot());
         }
         Thread worker = new Thread(() -> {
             try {
                 Snapshot loaded = loadAll();
                 if (loaded != null) {
+                    snapshot = loaded;
+                }
+                created.complete(snapshot != null ? snapshot : emptySnapshot());
+            } catch (Throwable t) {
+                LOG.warn("Cold load failed for {}: {}", entityKind, t.getMessage());
+                created.complete(snapshot != null ? snapshot : emptySnapshot());
+            } finally {
+                inFlightLoad.compareAndSet(created, null);
+                refreshing.set(false);
+            }
+        }, "ggp-repo-cold-load-" + entityKind);
+        worker.setDaemon(true);
+        worker.start();
+        return created;
+    }
+
+    private void triggerBackgroundRefresh() {
+        if (datastore == null) {
+            return;
+        }
+        if (snapshot == null) {
+            if (refreshing.compareAndSet(false, true)) {
+                startOrJoinColdLoad();
+            }
+            return;
+        }
+        if (!refreshing.compareAndSet(false, true)) {
+            return;
+        }
+        Thread worker = new Thread(() -> {
+            try {
+                Snapshot loaded = loadAll();
+                if (loaded != null && (!loaded.loadedAt().equals(Instant.EPOCH) || snapshot == null)) {
                     snapshot = loaded;
                 }
             } finally {
