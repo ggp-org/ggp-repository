@@ -93,7 +93,7 @@ dependencies {
     implementation("io.javalin:javalin:6.7.0")
     implementation("ch.qos.logback:logback-classic:1.5.38")
 
-    testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
