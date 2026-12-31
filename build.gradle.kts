@@ -25,7 +25,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath("com.gradleup.shadow:shadow-gradle-plugin:8.3.5")
+        classpath("com.gradleup.shadow:shadow-gradle-plugin:9.6.1")
     }
 }
 
