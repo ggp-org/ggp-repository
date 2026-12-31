@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: ggp-repository
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Checkout ggp-appengine
         uses: actions/checkout@v7
@@ -30,6 +30,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ggp-org/ggp-base
+          ref: 44db132b5f1aa8467b1b990914e2e3c64ecbd87b
           path: ggp-base
           fetch-depth: 1
 
@@ -39,6 +40,11 @@ jobs:
           repository: ggp-org/ggp-website
           path: ggp-website
           fetch-depth: 1
+
+      - name: Verify ggp-sandbox assets match canonical @ggp/ui copies
+        run: |
+          cmp -s ggp-repository/ui/public/ggp-sandbox.html ggp-website/packages/ggp-ui/public/ggp-sandbox.html
+          cmp -s ggp-repository/ui/public/ggp-sandbox.js ggp-website/packages/ggp-ui/public/ggp-sandbox.js
 
       - name: Resolve ggp-base commit SHA
         id: base_sha
@@ -92,6 +98,9 @@ jobs:
         run: bash ggp-appengine/tools/check-secrets.sh ggp-repository
 
       - name: Immutable GDL & compatibility invariants
+        env:
+          CI: 'true'
+          GGP_INVARIANT_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: bash ggp-appengine/tools/check-invariants.sh --repo ggp-repository
 
       - name: UI copy audit

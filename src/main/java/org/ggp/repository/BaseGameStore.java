@@ -87,7 +87,11 @@ public final class BaseGameStore {
         Matcher vMatcher = VERSIONED_PATH.matcher(normalizedPath);
         if (vMatcher.matches()) {
             prefix = vMatcher.group(1);
-            explicitVersion = Integer.parseInt(vMatcher.group(2));
+            try {
+                explicitVersion = Integer.parseInt(vMatcher.group(2));
+            } catch (NumberFormatException e) {
+                return Optional.empty();
+            }
             suffix = vMatcher.group(3);
         } else {
             Matcher uMatcher = UNVERSIONED_PATH.matcher(normalizedPath);

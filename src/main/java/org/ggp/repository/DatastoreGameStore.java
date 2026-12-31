@@ -31,11 +31,38 @@ public final class DatastoreGameStore {
     private static final Logger LOG = LoggerFactory.getLogger(DatastoreGameStore.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Duration CACHE_TTL = Duration.ofMinutes(30);
+    private static final Duration NEGATIVE_CACHE_TTL = Duration.ofMinutes(5);
+    private static final int MAX_NEGATIVE_CACHE_SIZE = 2048;
 
     private final Datastore datastore;
     private final String entityKind;
     private final AtomicBoolean refreshing = new AtomicBoolean(false);
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> negativeCache =
+        new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Snapshot snapshot;
+
+    private boolean isNegativelyCached(String gameKey) {
+        Long expiresAt = negativeCache.get(gameKey);
+        if (expiresAt == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() >= expiresAt) {
+            negativeCache.remove(gameKey, expiresAt);
+            return false;
+        }
+        return true;
+    }
+
+    private void recordNegativeCache(String gameKey) {
+        long now = System.currentTimeMillis();
+        if (negativeCache.size() >= MAX_NEGATIVE_CACHE_SIZE) {
+            negativeCache.entrySet().removeIf(e -> now >= e.getValue());
+            if (negativeCache.size() >= MAX_NEGATIVE_CACHE_SIZE) {
+                negativeCache.clear();
+            }
+        }
+        negativeCache.put(gameKey, now + NEGATIVE_CACHE_TTL.toMillis());
+    }
 
     private record CachedEntry(
         String gameKey,
@@ -126,8 +153,12 @@ public final class DatastoreGameStore {
 
         CachedEntry entry = snap.byKey().get(gameKey);
         if (entry == null) {
+            if (isNegativelyCached(gameKey)) {
+                return Optional.empty();
+            }
             entry = loadSingleFromDatastore(gameKey).orElse(null);
             if (entry == null) {
+                recordNegativeCache(gameKey);
                 return Optional.empty();
             }
         }
@@ -250,7 +281,16 @@ public final class DatastoreGameStore {
             );
         } catch (Exception e) {
             LOG.warn("Failed loading {} from Cloud Datastore: {}", entityKind, e.getMessage());
-            return snapshot != null ? snapshot : emptySnapshot();
+            if (snapshot != null) {
+                return snapshot;
+            }
+            return new Snapshot(
+                Instant.EPOCH,
+                Map.of(),
+                "[]".getBytes(StandardCharsets.UTF_8),
+                "{}".getBytes(StandardCharsets.UTF_8),
+                List.of()
+            );
         }
     }
 
