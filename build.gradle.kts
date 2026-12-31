@@ -97,7 +97,7 @@ configurations.configureEach {
 dependencies {
     implementation("org.ggp:ggp-cloud-common:2.1.0")
     implementation("io.javalin:javalin:6.7.0")
-    implementation("ch.qos.logback:logback-classic:1.5.38")
+    implementation("ch.qos.logback:logback-classic:1.6.10")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
