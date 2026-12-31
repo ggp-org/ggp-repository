@@ -947,13 +947,13 @@
   padding: 0.12rem 0.5rem;
 }
 
-/* Compact Top Players table for game detail page */
-.game-players-table .ggp-table-wrapper {
+/* Compact Top Players & Recent Matches tables for game detail page */
+:is(.game-players-table, .game-matches-table) .ggp-table-wrapper {
   max-block-size: none;
   overflow-y: visible;
 }
 
-.game-players-table .ggp-table caption {
+:is(.game-players-table, .game-matches-table) .ggp-table caption {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -965,24 +965,24 @@
   border: 0;
 }
 
-.game-players-table .ggp-table th,
-.game-players-table .ggp-table td {
+:is(.game-players-table, .game-matches-table) .ggp-table th,
+:is(.game-players-table, .game-matches-table) .ggp-table td {
   padding: 0.36rem 0.55rem;
   font-size: 0.87rem;
   line-height: 1.25;
   vertical-align: middle;
 }
 
-.game-players-table .ggp-table tbody th {
+:is(.game-players-table, .game-matches-table) .ggp-table tbody th {
   inline-size: 100%;
 }
 
-.game-players-table .ggp-table :is(th, td):not(:first-child) {
+:is(.game-players-table, .game-matches-table) .ggp-table :is(th, td):not(:first-child) {
   inline-size: 1%;
   white-space: nowrap;
 }
 
-.game-players-table .ggp-table tbody tr:last-child :is(th, td) {
+:is(.game-players-table, .game-matches-table) .ggp-table tbody tr:last-child :is(th, td) {
   border-block-end: 0;
 }
 
@@ -996,32 +996,57 @@
   white-space: nowrap;
 }
 
+.game-match-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  min-inline-size: 0;
+}
+
+.game-match-link {
+  color: inherit;
+  text-decoration: none;
+  min-inline-size: 0;
+}
+
+.game-match-link:hover,
+.game-match-link:focus-visible {
+  color: var(--ggp-accent);
+  text-decoration: underline;
+}
+
+.game-match-mobile-pill,
+.game-match-date-mobile,
+.game-similar-mobile-meta {
+  display: none;
+}
+
 @container (width < 600px) {
-  .game-players-table .ggp-table-mobile-sort {
+  :is(.game-players-table, .game-matches-table) .ggp-table-mobile-sort {
     display: none;
   }
 
-  .game-players-table .ggp-table {
+  :is(.game-players-table, .game-matches-table) .ggp-table {
     display: table;
     inline-size: 100%;
   }
 
-  .game-players-table .ggp-table thead {
+  :is(.game-players-table, .game-matches-table) .ggp-table thead {
     display: table-header-group;
   }
 
-  .game-players-table .ggp-table tbody {
+  :is(.game-players-table, .game-matches-table) .ggp-table tbody {
     display: table-row-group;
   }
 
-  .game-players-table .ggp-table tr {
+  :is(.game-players-table, .game-matches-table) .ggp-table tr {
     display: table-row;
     margin: 0;
     border: 0;
     border-radius: 0;
   }
 
-  .game-players-table .ggp-table :is(th, td) {
+  :is(.game-players-table, .game-matches-table) .ggp-table :is(th, td) {
     display: table-cell;
     vertical-align: middle;
     padding: 0.3rem 0.3rem;
@@ -1029,27 +1054,36 @@
     line-height: 1.2;
   }
 
-  .game-players-table .ggp-table thead th {
+  :is(.game-players-table, .game-matches-table) .ggp-table thead th {
     padding-block: 0.28rem;
     font-size: 0.72rem;
     color: var(--ggp-text-muted);
     white-space: nowrap;
   }
 
-  .game-players-table .ggp-table :is(th, td):first-child {
+  :is(.game-players-table, .game-matches-table) .ggp-table :is(th, td):first-child {
     padding-inline-start: 0.5rem;
   }
 
+  /* Top Players: keep Player | Avg Score | Matches */
   .game-players-table .ggp-table :is(th, td):nth-child(3) {
     padding-inline-end: 0.5rem;
   }
 
-  /* Keep Player | Avg Score | Matches on narrow screens */
   .game-players-table .ggp-table :is(th, td):nth-child(n + 4) {
     display: none;
   }
 
-  .game-players-table .ggp-table tbody th {
+  /* Recent Matches: keep Matchup | Date */
+  .game-matches-table .ggp-table :is(th, td):nth-child(2) {
+    padding-inline-end: 0.5rem;
+  }
+
+  .game-matches-table .ggp-table :is(th, td):nth-child(n + 3) {
+    display: none;
+  }
+
+  :is(.game-players-table, .game-matches-table) .ggp-table tbody th {
     position: static;
     background: transparent;
     inline-size: 100%;
@@ -1063,11 +1097,63 @@
     max-inline-size: 100%;
   }
 
-  .game-players-table .ggp-player-dot {
+  .game-match-link {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 0 1 auto;
+  }
+
+  .game-match-link .game-matchup-inline {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  :is(.game-players-table, .game-matches-table) .ggp-player-dot {
     flex-shrink: 0;
   }
 
-  .game-players-table .ggp-table tbody td {
+  .game-match-date-desktop {
+    display: none;
+  }
+
+  .game-match-date-mobile {
+    display: inline;
+  }
+
+  .game-match-mobile-pill {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 0.05rem 0.34rem;
+    border-radius: 999px;
+    font-size: 0.63rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  .game-match-mobile-pill.is-progress {
+    color: var(--ggp-accent);
+    background: rgba(96, 165, 250, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.35);
+  }
+
+  .game-match-mobile-pill.is-aborted {
+    color: var(--ggp-warning-text);
+    background: var(--ggp-warning-bg);
+    border: 1px solid rgba(250, 204, 21, 0.4);
+  }
+
+  .game-match-mobile-pill.is-abandoned {
+    color: var(--ggp-text-muted);
+    background: var(--ggp-surface-subtle);
+    border: 1px solid var(--ggp-border);
+  }
+
+  :is(.game-players-table, .game-matches-table) .ggp-table tbody td {
     color: var(--ggp-text-muted);
     white-space: nowrap;
   }
@@ -1077,25 +1163,25 @@
     font-weight: 600;
   }
 
-  .game-players-table .ggp-table tbody td.ggp-cell-num {
+  :is(.game-players-table, .game-matches-table) .ggp-table tbody td.ggp-cell-num {
     text-align: end;
   }
 
-  .game-players-table .ggp-table tbody td::before {
+  :is(.game-players-table, .game-matches-table) .ggp-table tbody td::before {
     content: none;
   }
 
-  .game-players-table .ggp-table tbody td[data-label="Notice"] {
+  :is(.game-players-table, .game-matches-table) .ggp-table tbody td[data-label="Notice"] {
     max-inline-size: none;
     white-space: normal;
     padding: 0.65rem 0.6rem;
   }
 
-  .game-players-table .ggp-sort-btn {
+  :is(.game-players-table, .game-matches-table) .ggp-sort-btn {
     gap: 0.14rem;
   }
 
-  .game-players-table .ggp-sort-icon {
+  :is(.game-players-table, .game-matches-table) .ggp-sort-icon {
     inline-size: 0.62rem;
     block-size: 0.62rem;
   }
@@ -1166,6 +1252,11 @@
     gap: 0.4rem;
   }
 
+  .game-subtle-link {
+    font-size: 0.8rem;
+    white-space: normal;
+  }
+
   .game-player-search {
     max-inline-size: 100%;
     inline-size: 100%;
@@ -1219,5 +1310,77 @@
   .game-role-inline-stats {
     grid-column: 1 / -1;
     gap: 0.2rem 0.85rem;
+  }
+
+  /* Compact single-line Similar Games list on mobile */
+  .game-similar-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border: 1px solid var(--ggp-border-subtle);
+    border-radius: var(--ggp-radius-md);
+    background: var(--ggp-surface);
+    overflow: clip;
+  }
+
+  .game-similar-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.34rem 0.55rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .game-similar-card + .game-similar-card {
+    border-block-start: 1px solid var(--ggp-border-subtle);
+  }
+
+  .game-similar-card:hover,
+  .game-similar-card:focus-visible {
+    transform: none;
+  }
+
+  .game-similar-top {
+    flex: 1 1 auto;
+    align-items: center;
+    min-inline-size: 0;
+    gap: 0.4rem;
+  }
+
+  .game-similar-title {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    font-size: 0.85rem;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .game-similar-mobile-meta {
+    display: inline;
+    flex-shrink: 0;
+    font-size: 0.74rem;
+    color: var(--ggp-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .game-similar-score {
+    padding: 0.06rem 0.38rem;
+    font-size: 0.74rem;
+  }
+
+  .game-similar-score-suffix {
+    display: none;
+  }
+
+  .game-similar-card .repo-badges,
+  .game-similar-reasons {
+    display: none;
   }
 }

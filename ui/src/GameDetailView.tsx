@@ -55,6 +55,22 @@ function formatDate(timestamp?: number): string {
   }
 }
 
+function formatShortDate(timestamp?: number): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return '—';
+  try {
+    const date = new Date(timestamp);
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return new Intl.DateTimeFormat(
+      undefined,
+      sameYear
+        ? { month: 'short', day: 'numeric' }
+        : { month: 'numeric', day: 'numeric', year: '2-digit' }
+    ).format(date);
+  } catch {
+    return '—';
+  }
+}
+
 function formatSigned(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return '—';
   const prefix = value > 0 ? '+' : '';
@@ -596,86 +612,123 @@ export function GameDetailView({
           </a>
         </div>
 
-        <DataTable<CondensedGameMatch>
-          caption={`Recent matches of ${displayName}`}
-          rows={visibleRecentMatches}
-          rowKey={(m) => extractMatchKeyFromUrl(m.matchURL) || m.matchId || `${m.startTime ?? 0}-${(m.playerNamesFromHost ?? []).join('-')}`}
-          emptyMessage={
-            loadingMatches
-              ? 'Loading recent matches…'
-              : 'No recent matches recorded for this game yet.'
-          }
-          columns={[
-            {
-              key: 'date',
-              header: 'Date',
-              render: (m) => formatDate(m.startTime)
-            },
-            {
-              key: 'matchup',
-              header: 'Matchup',
-              isRowHeader: true,
-              render: (m) => {
-                const players = m.playerNamesFromHost ?? [];
-                const goals = m.goalValues ?? [];
-                if (players.length === 0) return 'Unnamed players';
-                return (
-                  <span className="game-matchup-inline">
-                    {players.map((p, idx) => {
-                      const label = p?.trim() || 'Anonymous';
-                      const g = m.isCompleted && typeof goals[idx] === 'number' ? ` (${goals[idx]})` : '';
-                      const showDots = isTiltyardMatch(m);
-                      const entry =
-                        showDots && isRealPlayerName(label) ? playerActivity.getTiltyardEntry(label) : null;
-                      return (
-                        <span key={`${idx}-${label}`}>
-                          {idx > 0 ? ' vs ' : ''}
-                          {entry ? (
-                            <PlayerStatusDot status={entry.status} lastActiveAt={entry.lastActiveAt} size="sm" />
-                          ) : null}
-                          {label}
-                          {g}
-                        </span>
-                      );
-                    })}
-                  </span>
-                );
-              }
-            },
-            {
-              key: 'status',
-              header: 'Status',
-              render: (m) => {
-                const info = matchStatusInfo(m);
-                return <StatusBadge tone={info.tone} label={info.label} />;
-              }
-            },
-            {
-              key: 'actions',
-              header: 'Actions',
-              render: (m) => {
-                const key = extractMatchKeyFromUrl(m.matchURL);
-                if (!key) return '—';
-                return (
-                  <div className="repo-detail-links">
-                    {game.stylesheet ? (
-                      <button
-                        type="button"
-                        className="ggp-btn game-btn-xs"
-                        onClick={() => handleReplayFromTable(key)}
-                      >
-                        Replay above
-                      </button>
-                    ) : null}
-                    <a href={`${WWW_ORIGIN}/view/all/matches/${encodeURIComponent(key)}/`}>
-                      View match
-                    </a>
-                  </div>
-                );
-              }
+        <div className="game-matches-table">
+          <DataTable<CondensedGameMatch>
+            caption={`Recent matches of ${displayName}`}
+            rows={visibleRecentMatches}
+            rowKey={(m) => extractMatchKeyFromUrl(m.matchURL) || m.matchId || `${m.startTime ?? 0}-${(m.playerNamesFromHost ?? []).join('-')}`}
+            emptyMessage={
+              loadingMatches
+                ? 'Loading recent matches…'
+                : 'No recent matches recorded for this game yet.'
             }
-          ]}
-        />
+            columns={[
+              {
+                key: 'matchup',
+                header: 'Matchup',
+                isRowHeader: true,
+                render: (m) => {
+                  const key = extractMatchKeyFromUrl(m.matchURL);
+                  const players = m.playerNamesFromHost ?? [];
+                  const goals = m.goalValues ?? [];
+                  const matchup =
+                    players.length === 0 ? (
+                      'Unnamed players'
+                    ) : (
+                      <span className="game-matchup-inline">
+                        {players.map((p, idx) => {
+                          const label = p?.trim() || 'Anonymous';
+                          const g = m.isCompleted && typeof goals[idx] === 'number' ? ` (${goals[idx]})` : '';
+                          const showDots = isTiltyardMatch(m);
+                          const entry =
+                            showDots && isRealPlayerName(label) ? playerActivity.getTiltyardEntry(label) : null;
+                          return (
+                            <span key={`${idx}-${label}`}>
+                              {idx > 0 ? ' vs ' : ''}
+                              {entry ? (
+                                <PlayerStatusDot status={entry.status} lastActiveAt={entry.lastActiveAt} size="sm" />
+                              ) : null}
+                              {label}
+                              {g}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    );
+                  const lifecycle = getMatchLifecycleStatus(m);
+                  const pill =
+                    lifecycle === 'aborted'
+                      ? { cls: 'is-aborted', label: 'Aborted' }
+                      : lifecycle === 'abandoned'
+                        ? { cls: 'is-abandoned', label: 'Abandoned' }
+                        : lifecycle === 'in_progress'
+                          ? { cls: 'is-progress', label: 'Live' }
+                          : null;
+                  return (
+                    <div className="game-match-cell">
+                      {key ? (
+                        <a
+                          className="game-match-link"
+                          href={`${WWW_ORIGIN}/view/all/matches/${encodeURIComponent(key)}/`}
+                        >
+                          {matchup}
+                        </a>
+                      ) : (
+                        <span className="game-match-link">{matchup}</span>
+                      )}
+                      {pill ? (
+                        <span className={`game-match-mobile-pill ${pill.cls}`}>{pill.label}</span>
+                      ) : null}
+                    </div>
+                  );
+                }
+              },
+              {
+                key: 'date',
+                header: 'Date',
+                align: 'end',
+                render: (m) => (
+                  <>
+                    <span className="game-match-date-desktop">{formatDate(m.startTime)}</span>
+                    <span className="game-match-date-mobile">{formatShortDate(m.startTime)}</span>
+                  </>
+                )
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                render: (m) => {
+                  const info = matchStatusInfo(m);
+                  return <StatusBadge tone={info.tone} label={info.label} />;
+                }
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                render: (m) => {
+                  const key = extractMatchKeyFromUrl(m.matchURL);
+                  if (!key) return '—';
+                  return (
+                    <div className="repo-detail-links">
+                      {game.stylesheet ? (
+                        <button
+                          type="button"
+                          className="ggp-btn game-btn-xs"
+                          onClick={() => handleReplayFromTable(key)}
+                        >
+                          Replay above
+                        </button>
+                      ) : null}
+                      <a href={`${WWW_ORIGIN}/view/all/matches/${encodeURIComponent(key)}/`}>
+                        View match
+                      </a>
+                    </div>
+                  );
+                }
+              }
+            ]}
+          />
+        </div>
       </section>
 
       <details className="ggp-card game-disclosure" open={!game.stylesheet}>
@@ -755,7 +808,12 @@ export function GameDetailView({
                   >
                     <div className="game-similar-top">
                       <span className="game-similar-title">{item.gameName || item.key}</span>
-                      <span className="game-similar-score">{item.score}% match</span>
+                      {item.numRoles > 0 ? (
+                        <span className="game-similar-mobile-meta">{item.numRoles}P</span>
+                      ) : null}
+                      <span className="game-similar-score">
+                        {item.score}%<span className="game-similar-score-suffix"> match</span>
+                      </span>
                     </div>
                     <div className="repo-badges">
                       {item.numRoles > 0 ? <StatusBadge tone="info" label={`${item.numRoles}P`} /> : null}
