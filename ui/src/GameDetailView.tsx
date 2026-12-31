@@ -550,20 +550,22 @@ export function GameDetailView({
           ) : null}
         </div>
 
-        <DataTable<GamePlayerStatRow>
-          caption={`Top players in ${displayName}`}
-          rows={visibleLeaderboard}
-          rowKey={(r) => r.playerName}
-          defaultSort={{ key: 'avgScore', direction: 'desc' }}
-          emptyMessage={
-            loadingStats
-              ? 'Loading player statistics…'
-              : leaderboard.length === 0
-                ? 'No ranked player statistics recorded for this game yet.'
-                : 'No players match the current filter.'
-          }
-          columns={playerColumns}
-        />
+        <div className="game-players-table">
+          <DataTable<GamePlayerStatRow>
+            caption={`Top players in ${displayName}`}
+            rows={visibleLeaderboard}
+            rowKey={(r) => r.playerName}
+            defaultSort={{ key: 'avgScore', direction: 'desc' }}
+            emptyMessage={
+              loadingStats
+                ? 'Loading player statistics…'
+                : leaderboard.length === 0
+                  ? 'No ranked player statistics recorded for this game yet.'
+                  : 'No players match the current filter.'
+            }
+            columns={playerColumns}
+          />
+        </div>
 
         {filteredLeaderboard.length > 20 ? (
           <div className="game-table-more">
