@@ -88,6 +88,12 @@ repositories {
     mavenCentral()
 }
 
+configurations.configureEach {
+    exclude(group = "io.grpc", module = "grpc-xds")
+    exclude(group = "org.conscrypt", module = "conscrypt-openjdk-uber")
+    exclude(group = "com.google.cloud", module = "google-cloud-firestore")
+}
+
 dependencies {
     implementation("org.ggp:ggp-cloud-common:2.1.0")
     implementation("io.javalin:javalin:6.7.0")
